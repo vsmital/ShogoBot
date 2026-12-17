@@ -25,9 +25,10 @@ std::wstring cache_path(const OpenBlood2::Sha256Digest &key)
 	return path + L"\\" + std::wstring(text.begin(), text.end()) + L".nav";
 }
 
-std::shared_ptr<SbNav> build(const std::string &name)
+std::shared_ptr<SbNav> build(const std::string &name, float run_scale)
 {
 	auto nav = std::make_shared<SbNav>();
+	nav->run_scale = run_scale;
 	wchar_t exe[MAX_PATH];
 	GetModuleFileNameW(nullptr, exe, MAX_PATH);
 	std::wstring dir = exe;
@@ -43,7 +44,7 @@ std::shared_ptr<SbNav> build(const std::string &name)
 		return nullptr;
 	}
 	const ULONGLONG start = GetTickCount64();
-	const auto agent = shogo::on_foot_agent();
+	const auto agent = shogo::on_foot_agent(run_scale);
 	const auto key = OpenBlood2::navigation_key(nav->graph_collision, agent).finish();
 	const auto path = cache_path(key);
 	bool cached = false;
@@ -70,16 +71,16 @@ std::shared_ptr<SbNav> build(const std::string &name)
 		sb_log("nav: %s links: %s", name.c_str(), error.c_str());
 		return nullptr;
 	}
-	sb_log("nav: %s ready%s: %zu nodes, %zu edges, %zu lift links, %zu ladder links, %zu hops, %zu doors, %zu breakables, "
+	sb_log("nav: %s ready%s: run speed %.2f, %zu nodes, %zu edges, %zu lift links, %zu ladder links, %zu hops, %zu doors, %zu breakables, "
 	       "graph %.2f s, links %.2f s",
-	       name.c_str(), cached ? " (cached graph)" : "", nav->graph.nodes().size(), nav->graph.edges().size(), nav->rides.size(),
+	       name.c_str(), cached ? " (cached graph)" : "", run_scale, nav->graph.nodes().size(), nav->graph.edges().size(), nav->rides.size(),
 	       nav->climbs.size(), nav->hops, nav->doors.size(), nav->breakables.size(), (linked - start) / 1000.0,
 	       (GetTickCount64() - linked) / 1000.0);
 	return nav;
 }
 } // namespace
 
-void sb_nav_world_started(const char *name)
+void sb_nav_world_started(const char *name, float run_scale)
 {
 	unsigned generation;
 	{
@@ -89,8 +90,8 @@ void sb_nav_world_started(const char *name)
 	}
 	if (!name)
 		return;
-	std::thread([name = std::string(name), generation] {
-		auto nav = build(name);
+	std::thread([name = std::string(name), generation, run_scale] {
+		auto nav = build(name, run_scale);
 		std::lock_guard<std::mutex> lock(g_lock);
 		if (generation == g_generation)
 			g_ready = nav;

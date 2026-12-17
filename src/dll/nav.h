@@ -8,5 +8,5 @@
 
 using SbNav = shogo::Navigation;
 
-void sb_nav_world_started(const char *name); // "Worlds\Multi\OF_NIGHT.dat"; null drops the current world
+void sb_nav_world_started(const char *name, float run_scale = 1); // "Worlds\Multi\OF_NIGHT.dat"; null drops the current world
 std::shared_ptr<const SbNav> sb_nav();       // null until it is ready

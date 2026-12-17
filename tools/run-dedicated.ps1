@@ -7,6 +7,7 @@ param(
     [int]$EndFrags = 25,
     [int]$Bots = 0,
     [string]$Skill = '3', # or a list taken in turn: 1,5
+    [string]$RunSpeed = '1.3', # the server's stock value; the game's host menu starts at 1.0
     [int]$Seconds = 25
 )
 $root = Split-Path -Parent $PSScriptRoot
@@ -30,7 +31,7 @@ $cfg = Join-Path $dir 'server.cfg'
 "NumRezFiles" "0"
 "NumLevels" "$($Map.Count)"
 $(($Map | ForEach-Object { $i = 0 } { "`"Level$i`" `"Worlds\Multi\$_`""; $i++ }) -join "`r`n")
-"RunSpeed" "1.3"
+"RunSpeed" "$RunSpeed"
 "WorldTimeSpeed" "-1"
 "@ | Out-File $cfg -Encoding ascii
 $log = Join-Path $env:LOCALAPPDATA 'shogobot\shogobot.log'

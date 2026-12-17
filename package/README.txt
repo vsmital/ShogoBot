@@ -17,6 +17,8 @@ DEDICATED SERVER
 
 SETTINGS
   shogobot.ini: number of bots, skill 1 to 5. Restart the game after a change.
+  Too hard? Start with skill = 1 or 2.
+  Bots run as fast as you do, whatever "Run speed" the host sets.
   Or on the command line:  shogobot-launch.exe --bots 6 --skill 1,3,5
 
 IF SOMETHING IS WRONG

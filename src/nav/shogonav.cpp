@@ -224,11 +224,12 @@ void step_body(Body &b, const Solids &solids, DVector wish, bool jump, Medium me
         return;
     }
     float speed = std::hypot(b.vel.x, b.vel.z);
-    if (speed > kRunCap) {
-        b.vel.x *= kRunCap / speed;
-        b.vel.z *= kRunCap / speed;
+    const float cap = kRunCap * b.run_scale, acceleration = kRunAcceleration * b.run_scale;
+    if (speed > cap) {
+        b.vel.x *= cap / speed;
+        b.vel.z *= cap / speed;
     }
-    const float ax = wish.x * kRunAcceleration, az = wish.z * kRunAcceleration;
+    const float ax = wish.x * acceleration, az = wish.z * acceleration;
     if (b.on_ground && !jump) {
         const float e = std::exp(-kFriction * dt);
         b.vel.x = ax / kFriction + (b.vel.x - ax / kFriction) * e;
@@ -256,7 +257,16 @@ void step_body(Body &b, const Solids &solids, DVector wish, bool jump, Medium me
             b.vel = {};
         }
         int lift = -1;
-        const auto stick = slide(solids, b.half, to, {0, -kStepHeight, 0}, ground, &lift);
+        // Down to the ground, not along it: the engine does not slide a standing body (movement.md).
+        DVector stick = vector_add(to, {0, -kStepHeight, 0});
+        if (CollisionHit floor; solids.sweep(to, stick, b.half, floor, &lift) && !floor.start_solid &&
+                                floor.normal.y >= kMinGroundNormal) {
+            stick = {to.x, to.y - kStepHeight * float(floor.fraction) + .05f, to.z};
+            ground = true;
+        } else {
+            lift = -1;
+            stick = slide(solids, b.half, to, {0, -kStepHeight, 0}, ground, &lift);
+        }
         b.on_ground = ground;
         b.lift = ground ? lift : -1;
         b.pos = ground ? stick : to;
@@ -318,20 +328,21 @@ void move_body(Body &b, const Solids &solids, DVector wish, bool jump, Medium me
 DVector air_wish(const Body &b, DVector to)
 {
     const float dx = to.x - b.pos.x, dz = to.z - b.pos.z, d = std::hypot(dx, dz);
-    const float want = std::min(kRunCap, std::sqrt(d * kRunAcceleration)) / std::max(d, .01f);
-    DVector w{(dx * want - b.vel.x) / 130, 0, (dz * want - b.vel.z) / 130}; // one 30 Hz step of acceleration
+    const float acceleration = kRunAcceleration * b.run_scale, step = acceleration / 30; // one 30 Hz step
+    const float want = std::min(kRunCap * b.run_scale, std::sqrt(d * acceleration)) / std::max(d, .01f);
+    DVector w{(dx * want - b.vel.x) / step, 0, (dz * want - b.vel.z) / step};
     const float l = std::hypot(w.x, w.z);
     return l > 1 ? vector_scale(w, 1 / l) : w;
 }
 
-NavigationAgent on_foot_agent()
+NavigationAgent on_foot_agent(float run_scale)
 {
     NavigationAgent a;
     a.half = {kBodyHalfX + .5f, kBodyHalfY + .5f, kBodyHalfX + .5f};
     a.step = kStepHeight;
     a.gravity = kGravity;
     a.jump_speed = kJumpSpeed;
-    a.run = kRunSpeed;
+    a.run = run_speed(run_scale);
     a.jump = kJumpSpeed * kJumpSpeed / (2 * kGravity);
     return a;
 }
@@ -645,7 +656,7 @@ std::vector<std::uint32_t> parts_of(const NavigationGraph &graph, std::vector<st
 // A jump from node `a` steering straight at `b` lands there.
 bool hop(const Solids &solids, DVector a, DVector b, DVector half)
 {
-    Body body{a, {}, half, true};
+    Body body{a, {}, half, true, -1, solids.nav->run_scale};
     for (int i = 0; i < 45; ++i) {
         move_body(body, solids, air_wish(body, b), i == 0, Medium::Air, false, 1 / 30.f);
         if (i && body.on_ground)

@@ -10,7 +10,7 @@ Runtime tests run the real game through `build\shogobot-launch.exe`, usually by 
 
 ## Scripts
 
-- `powershell -File tools\run-dedicated.ps1 -Name <scenario> -Map OF_NIGHT -Seconds 25`: writes a config, starts `ShogoSrv.exe` through the launcher without its wizard, stops it by pid, copies our log to `out/runs/`.
+- `powershell -File tools\run-dedicated.ps1 -Name <scenario> -Map OF_NIGHT -Seconds 25`: writes a config, starts `ShogoSrv.exe` through the launcher without its wizard, stops it by pid, copies our log to `out/runs/`. `-RunSpeed 1.0` for the host menu's speed (default 1.3); `run-roam.ps1` has it too.
 - `-Map A,B,C -EndFrags 3 -Bots 8` on the same script rotates maps.
 - `powershell -File tools\run-pair.ps1 -Name <scenario> -Bots 4 -Seconds 40 [-Shots 5]`: the same server plus a real client joining on loopback, with screenshots in `out/`. The client writes its config, so it runs from a copy of the game in `out\game` (copy the folder there once; set `FullScreenMode = false` in its `dgVoodoo.conf`).
 - `powershell -File tools\run-host.ps1 -Name <scenario> -Map OF_NIGHT -Seconds 60 [-Bots 4] [-Shots 3] [-EndMinutes 1]`: a game hosted by a real client with bots; the script presses the wizard's buttons. Runs from `out\game`; screenshots and log go to the run's folder.

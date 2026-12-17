@@ -1,10 +1,10 @@
 # Roaming check: bots that do not shoot, one dedicated run per on-foot map, then a summary per map.
 #   powershell -File tools\run-roam.ps1 [-Seconds 120] [-Bots 6] [-Maps NIGHT,SEC1]
-param([int]$Seconds = 120, [int]$Bots = 6, [string[]]$Maps = @('COMM2','IKARI','LOST_CAT','MADSKILLZ','MIDNIGHT','NIGHT','NIZCORPSES','QUAKER','RESEARCH','SEC1','THERMAL','UNDERGROUND'))
+param([string]$RunSpeed = '1.3', [int]$Seconds = 120, [int]$Bots = 6, [string[]]$Maps = @('COMM2','IKARI','LOST_CAT','MADSKILLZ','MIDNIGHT','NIGHT','NIZCORPSES','QUAKER','RESEARCH','SEC1','THERMAL','UNDERGROUND'))
 $root = Split-Path -Parent $PSScriptRoot
 $env:SHOGOBOT_NOFIGHT = '1'
 foreach ($m in ($Maps -split ',')) {
-    & (Join-Path $root 'tools\run-dedicated.ps1') -Name "roam-$m" -Map "OF_$m" -Seconds $Seconds -Bots $Bots | Out-Null
+    & (Join-Path $root 'tools\run-dedicated.ps1') -Name "roam-$m" -Map "OF_$m" -Seconds $Seconds -Bots $Bots -RunSpeed $RunSpeed | Out-Null
     Start-Sleep -Seconds 2   # let the server release its port
     $dir = (Get-ChildItem (Join-Path $root 'out\runs') -Directory -Filter "*-roam-$m" | Sort-Object Name | Select-Object -Last 1).FullName
     $log = Get-Content (Join-Path $dir 'shogobot.log')

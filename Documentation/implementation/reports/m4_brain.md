@@ -2,6 +2,8 @@
 
 Bots see, aim, chase, dodge, choose weapons, reload and collect items, at five skill levels. Dedicated server only.
 
+**The numbers below were taken with bots at twice a player's speed; see [speed_fix.md](speed_fix.md).**
+
 ## Skill
 
 One bot of each level on NIGHT, 310 s (`m4skill`):

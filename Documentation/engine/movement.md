@@ -37,7 +37,9 @@ Gravity is (0, -2000, 0) (`server.dll` `0x20cbc`, `Client.exe` `0xec6c`).
 | On ground | standing on an object with normal.y >= 0.76 | `0x128e0` |
 | Jump | v.y is **set** to 550 x 1.0: on ground, not in liquid, key not held the previous frame | `0x13413` |
 
-Derived: steady speed about 580 running, 190 walking; jump apex 75.6 (air time 0.55 s).
+`RunSpeed` is the server's setting: 1.3 in `ShogoSrv.cfg`, 1.0 in a new game of the host menu. Steady running speed = 600 x `RunSpeed` - 200. Observed on a real client: about 585 at 1.3, 400 at 1.0. `WorldTimeSpeed` only moves the day and night colours (`object.lto` `0x4e0f7`).
+
+Derived: 190 walking at 1.3; jump apex 75.6 (air time 0.55 s).
 
 The engine does not slide a standing object on slopes under 45 degrees.
 
@@ -97,7 +99,7 @@ Armour and upgrades change the final amount (`0x23b00`, `0x24030`). The landing 
 ## Open
 
 - Whether the engine tests containers with the object's centre or its box.
-- Steady speeds and fall damage need a recorded run.
+- Fall damage needs a recorded run.
 - `shell+0x144` disables the run speed; its meaning is not settled.
 
 ## Drowning

@@ -39,6 +39,7 @@ constexpr int kWeaponId = 0x90, kWeaponOwned = 0x6c, kWeaponAmmo = 0x70, kWeapon
 constexpr uint32_t kVisible = 1; // object flag; a taken item has it cleared until it is back
 constexpr int kAlive = 1, kDead = 2;
 // ServerDE
+constexpr int kGetGameConVar = 0x104, kGetVarValueFloat = 0x108;
 constexpr int kGetClientUserData = 0xf0, kIsCommandOn = 0x144, kGetObjectPos = 0x1d0, kTeleportObject = 0x1e0, kGetObjectRotation = 0x1e8;
 constexpr int kGetNextObject = 0x1b8, kGetObjectName = 0x1c0, kGetObjectFlags = 0x1f8, kGetContainerCode = 0x26c, kGetObjectContainers = 0x270;
 constexpr int kLastLiquidCode = 6, kLadderCode = 14;
@@ -51,6 +52,7 @@ constexpr int kCommandForward = 0, kCommandBackward = 1, kCommandJump = 6, kComm
 
 constexpr float kPi = 3.14159265f;
 constexpr float kStep = 1 / 30.0f; // one movement step and message
+constexpr float kSpawnGrace = 2;   // seconds bots leave a fresh player alone
 constexpr float kEyeHeight = 31.7f; // above the object's position, from a real client's weapon position
 
 using CreateClientFn = int(__cdecl *)(void *mgr, void *conn, int local);
@@ -93,6 +95,12 @@ struct Bot {
 	std::vector<uint32_t> recent;        // last nodes reached
 	unsigned goals = 0, replans = 0, stucks = 0, rides = 0, climbs = 0;
 	float report = 0, wedged = 0;
+	Vec sent;                // where the server put the body for the last message
+	Vec sent_vel;            // the velocity it carries the body on with until the next
+	int sent_stamp = -1;
+	float since_sent = 0;
+	Vec ran_from;            // for the report: the farthest the body really got in a second
+	float ran = 0, ran_time = 0, top_speed = 0;
 	float under = 0;         // time in liquid; a player drowns after 35 s
 	bool surfacing = false;  // on the way out of it
 	int spot = 0; // test spot steps done this life
@@ -147,6 +155,9 @@ float g_lowest;                      // under every node
 int g_wanted;            // bots to add to the running world
 bool g_remove;           // the running world takes no bots
 DWORD g_world_at;
+std::string g_world;     // the running on-foot world
+float g_run_scale;       // RunSpeed its navigation is for; 0: none asked for
+std::unordered_map<void *, double> g_alive_since; // per living player
 
 template <class T> T &field(void *p, int off)
 {
@@ -177,6 +188,13 @@ Vec dims_of(void *object)
 Vec object_dims(void *player)
 {
 	return dims_of(field<void *>(player, kObjHandle));
+}
+
+float run_scale()
+{
+	void *var = sb_de<void *(__cdecl *)(const char *)>(kGetGameConVar)("RunSpeed");
+	const float v = var ? sb_de<float(__cdecl *)(void *)>(kGetVarValueFloat)(var) : 1.0f; // the game creates it with 1 for the first player
+	return std::clamp(v, .5f, 3.f);
 }
 
 float gravity()
@@ -223,6 +241,27 @@ void send_update(Bot &b)
 	m << static_cast<int16_t>(b.vel.x) << static_cast<int16_t>(b.vel.y) << static_cast<int16_t>(b.vel.z);
 	m << uint8_t(b.on_ground);
 	sb_msg_deliver(b.client, kPlayerUpdate, m);
+	b.sent = object_pos(b.player);
+	b.sent_vel = b.vel;
+	b.sent_stamp = b.stamp;
+	b.since_sent = 0;
+}
+
+// Where the body is. Between messages the server moves it on with the last velocity, as a real client's does
+// itself; the next step makes that move again, so only what something else did to the body counts: a lift, a
+// push, a teleport.
+Vec body_pos(const Bot &b)
+{
+	const Vec live = object_pos(b.player);
+	if (b.sent_stamp != field<uint8_t>(b.player, kPositionStamp))
+		return live;
+	Vec other = live - b.sent;
+	if (b.lift < 0 && hypotf(other.x, other.z) <= hypotf(b.sent_vel.x, b.sent_vel.z) * (b.since_sent + kStep) + 1)
+		other.x = other.z = 0;
+	other.y -= b.sent_vel.y * b.since_sent;
+	if (!b.on_ground && fabsf(other.y) < 6) // gravity since then
+		other.y = 0;
+	return b.sent + other;
 }
 
 void send_fire(Bot &b, Vec from, Vec dir, uint8_t weapon_id)
@@ -632,7 +671,8 @@ void sense(Bot &b)
 	bool enemy_alive = false;
 	for_players(b, [&](void *p, Vec q) {
 		enemy_alive |= p == b.enemy;
-		if (no_fight)
+		auto since = g_alive_since.find(p);
+		if (no_fight || since == g_alive_since.end() || g_time - since->second < kSpawnGrace)
 			return;
 		const Vec d = q - b.pos;
 		float far_ = length(d);
@@ -1197,7 +1237,7 @@ void step(Bot &b)
 	if (half.x < 10) // a new object has no size before its first update
 		return;
 	b.half = half;
-	Vec live = object_pos(b.player);
+	Vec live = body_pos(b);
 	if (b.stamp != field<uint8_t>(b.player, kPositionStamp)) { // the game moved the player
 		b.stamp = field<uint8_t>(b.player, kPositionStamp);
 		b.vel = {};
@@ -1268,7 +1308,7 @@ void step(Bot &b)
 		} else
 			look_along(b, c.wish);
 	}
-	shogo::Body body{dv(b.pos), dv(b.vel), dv(b.half), b.on_ground, b.lift};
+	shogo::Body body{dv(b.pos), dv(b.vel), dv(b.half), b.on_ground, b.lift, field<float>(b.player, kRunScale)};
 	shogo::move_body(body, g_solids, dv(c.wish), c.jump, in, c.careful, kStep, gravity());
 	b.pos = vec(body.pos);
 	b.vel = vec(body.vel);
@@ -1321,11 +1361,19 @@ void step(Bot &b)
 		b.vel.x = (got.x - live.x) / kStep;
 		b.vel.z = (got.z - live.z) / kStep;
 	}
+	if (const float moved = flat_distance(got, b.ran_from); moved < 200)
+		b.ran += moved;
+	b.ran_from = got;
+	b.ran_time += kStep;
+	if (b.ran_time >= 1) {
+		b.top_speed = fmaxf(b.top_speed, b.ran / b.ran_time);
+		b.ran = b.ran_time = 0;
+	}
 	b.report += kStep;
 	if (b.report >= 10) {
 		b.report = 0;
-		sb_log("bots: '%s' pos (%.0f %.0f %.0f), goals %u, replans %u, stuck %u, rides %u, climbs %u; skill %u, frags %d, shots %u, hits %u, items %u",
-		       b.name, b.pos.x, b.pos.y, b.pos.z, b.goals, b.replans, b.stucks, b.rides, b.climbs, b.skill, b.frags, b.shots, b.hits, b.items);
+		sb_log("bots: '%s' pos (%.0f %.0f %.0f), goals %u, replans %u, stuck %u, rides %u, climbs %u, fastest second %.0f; skill %u, frags %d, shots %u, hits %u, items %u",
+		       b.name, b.pos.x, b.pos.y, b.pos.z, b.goals, b.replans, b.stucks, b.rides, b.climbs, b.top_speed, b.skill, b.frags, b.shots, b.hits, b.items);
 	}
 	if (shoot)
 		fire(b);
@@ -1350,6 +1398,22 @@ bool someone_loads()
 			return true;
 	}
 	return false;
+}
+
+void note_living()
+{
+	void *mgr = sb_server_mgr();
+	void *end = static_cast<uint8_t *>(mgr) + 0x2f8;
+	std::unordered_map<void *, double> now;
+	for (void *n = field<void *>(mgr, 0x2fc); n != end; n = field<void *>(n, 4)) {
+		void *c = field<void *>(n, 8);
+		void *p = field<int>(c, kClientState) == 3 ? sb_de<void *(__cdecl *)(void *)>(kGetClientUserData)(c) : nullptr;
+		if (!p || field<int>(p, kPlayerState) != kAlive)
+			continue;
+		auto was = g_alive_since.find(p);
+		now.emplace(p, was == g_alive_since.end() ? g_time : was->second);
+	}
+	g_alive_since = std::move(now);
 }
 
 void update_bot(Bot &b, float dt)
@@ -1407,6 +1471,7 @@ void update_bot(Bot &b, float dt)
 	}
 	if (ps != kAlive || !g_nav)
 		return;
+	b.since_sent += dt;
 	b.accumulator = fminf(b.accumulator + dt, 4 * kStep);
 	while (b.accumulator >= kStep && field<int>(b.player, kPlayerState) == kAlive) {
 		b.accumulator -= kStep;
@@ -1500,6 +1565,8 @@ void sb_bots_game_over()
 	g_bots.clear();
 	g_wanted = 0;
 	g_remove = false;
+	g_world.clear();
+	g_alive_since.clear();
 	if (g_server)
 		sb_nav_world_started(nullptr);
 }
@@ -1519,7 +1586,10 @@ void sb_bots_world_started(const char *world)
 		field<uint32_t>(b.client, kFlags) &= ~kLocal;
 	}
 	g_people_in.clear();
-	sb_nav_world_started(ok ? world : nullptr);
+	sb_nav_world_started(nullptr);
+	g_world = ok ? world : "";
+	g_run_scale = 0;
+	g_alive_since.clear();
 	auto &slot = *reinterpret_cast<IsCommandOnFn *>(static_cast<uint8_t *>(sb_server_de()) + kIsCommandOn);
 	if (slot != sb_is_command_on) {
 		g_is_command_on = slot;
@@ -1548,6 +1618,11 @@ void sb_bots_update(float dt)
 	if (static_cast<int>(g_bots.size()) < g_wanted && GetTickCount() - g_world_at > 2000 && !someone_loads() && !add_bot())
 		g_wanted = 0;
 	g_time += dt;
+	if (const float scale = g_world.empty() ? g_run_scale : run_scale(); scale != g_run_scale) {
+		g_run_scale = scale; // the host can change it during the game
+		sb_nav_world_started(g_world.c_str(), scale);
+	}
+	note_living();
 	if (auto nav = sb_nav(); nav != g_nav) {
 		g_nav = nav;
 		g_solids = {};

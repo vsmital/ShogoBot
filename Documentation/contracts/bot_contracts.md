@@ -13,8 +13,8 @@
 ## Decisions from M2 (2026-12-17)
 
 - **Messages through ServerDE, not a fake engine reader**: the game reads messages only by ServerDE's virtual functions, so our copy of that table serves bot messages and the trace without knowing the engine's reader layout.
-- **30 steps a second**: client-side physics against the world file's collision, one `0x64` each; where the server's position differs (doors, players), the server's is taken.
-- **Speed, gravity and body size come from the game** at run time.
+- **30 steps a second**: client-side physics against the world file's collision, one `0x64` each; the server carries the body on with the last velocity between messages, so a step starts from the last position **sent**, plus only what something else did to the body (`body_pos`: lifts, pushes, teleports).
+- **Speed, gravity and body size come from the game** at run time. The jump links depend on `RunSpeed`, so the graph is made for the server's value and made again when the host changes it.
 - **`IsCommandOn` is answered for bots** from what they do, as the engine keeps that state for connected clients only.
 - **Bot count**: `shogobot-launch.exe --bots N`, 4 by default. **Bots enter each map after the people** (20 s at most), or their names are lost. On a mech map all bots leave; on the next on-foot map they are added again.
 
@@ -31,6 +31,7 @@
 
 - **The client's rules are kept by the bot**, as the server checks none of them: time between shots, reload after a clip, time to change weapons, no mech weapons on foot.
 - **Senses**: 160 degrees of view, or all around for 1.5 s after being hurt; a clear line from eye to eye against the world; a lost enemy is followed to where it was last seen.
+- **Spawn grace**: bots leave a player alone for 2 s after it spawns.
 - **Aim**: limited turning speed plus an error renewed four times a second. A bot fires when its view has settled where it meant to aim, the error included.
 - **Items**: a bot knows where the map's items lie. It learns that one is gone only by seeing the place or getting there, then expects it back after the respawn time.
 - **Not used**: the Kato grenade (its blast is wider than its throw), the squeaky toy, the rifle's zoom, weapons dropped by the dead.
