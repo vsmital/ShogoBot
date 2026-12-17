@@ -29,6 +29,21 @@ With dgVoodoo's `FullScreenMode = true`, a hosted game that loses the focus mini
 
 The game did not draw a frame without dgVoodoo's `DDraw.dll` in the one run tried.
 
+## Mouse delay
+
+The player then said it is the view and the mouse that lag. Same copy, dgVoodoo full screen on a 60 Hz display, sharp synthetic turns, time until a screen capture changes (so it includes the capture's own delay), COMM2, 22 to 36 turns a run, medians:
+
+| Setup | No bots | 4 bots |
+|---|---|---|
+| As the player has it | 83 ms | 100 ms |
+| dgVoodoo `FPSLimit = 59` | 17 ms | 50 ms |
+| `MaxFPS` 57 or 60 in autoexec.cfg, `TripleBuffer` 0, D3D11 output, `flip_discard`, `FullScreenMode = false` | 83 ms | |
+
+Frames queue up when the game is held to the display's refresh; just below it the queue stays short. `MaxFPS` left the rate at 60.0, not explained. Fractional `FPSLimit` values did not work (60.0 fps).
+
+`inputrate` (autoexec.cfg, 30 by default) does not change that delay, but how even the view is: for a steady hand movement the view moves 0.7 to 1.7 times the right distance from frame to frame and drifts on about 30 ms at 30; nearly even, about 10 ms, at 1.
+
 ## Open
 
-- What the player saw is not reproduced. Moving and turning the view were not timed.
+- The player has not confirmed the cure yet.
+- Why bots add to the measured delay: not looked into (one run of each kind per setup, the scene differs).

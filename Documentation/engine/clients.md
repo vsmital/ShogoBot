@@ -30,3 +30,4 @@ The built-in server is a separate compilation of the same code with the same rec
 | `0xe6a0(frame ticks)`: the `MaxFPS` limiter, called once a frame from `0xea05`; 0 = no limit, else 10 to 200 | disassembly, run |
 | `UpdateRate` (`0x8274c`, 2 to 60) goes to the server on joining (`0x1653`); the server sends that many position updates a second, or one a frame to the host's own client | run: 19.9 a second at 20, 58 at 60, 60 hosted |
 | `0x58160` reads the server time that heads an update and spreads the move over 1/`UpdateRate` | disassembly |
+| `inputrate` (console variable, read into `0x8b210`): the least time in ms a relative axis event is spread over while less than two frames of movement are pending; mouse function `0x2b380`, called through the pointer at `0x83414` | disassembly, run at 30 and 1 |
