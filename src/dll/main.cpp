@@ -78,7 +78,7 @@ void attach(HMODULE self)
 	GetModuleFileNameW(nullptr, exe, MAX_PATH);
 	const wchar_t *base = wcsrchr(exe, L'\\');
 	base = base ? base + 1 : exe;
-	sb_log("attached to %ls (shogobot %s %s)", exe, __DATE__, __TIME__);
+	sb_log("attached to %s (shogobot %s)", sb_utf8(exe).c_str(), SHOGOBOT_VERSION);
 	HMODULE host = GetModuleHandleW(nullptr);
 	if (!_wcsicmp(base, L"Shogo.exe")) {
 		void *prev = sb_hook_import(host, "KERNEL32.dll", "CreateProcessA", reinterpret_cast<void *>(sb_create_process_a));

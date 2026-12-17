@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(shogobot CXX)
+project(shogobot VERSION 0.1.0 LANGUAGES CXX)
 
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
   message(FATAL_ERROR "shogobot targets the 32-bit game: configure with the x86 MSVC toolset (tools\\build.cmd)")
@@ -9,8 +9,9 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 add_compile_options(/W4 /WX /utf-8 /Zi /permissive- /EHsc)
-add_compile_definitions(WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
-add_link_options(/DEBUG /OPT:REF /OPT:ICF)
+add_compile_definitions(WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS
+  SHOGOBOT_VERSION="${PROJECT_VERSION}")
+add_link_options(/DEBUG /OPT:REF /OPT:ICF /PDBALTPATH:%_PDB%)
 
 # Navigation ported from OpenBlood2 (Apache-2.0, NOTICE.md).
 add_library(shogonav STATIC

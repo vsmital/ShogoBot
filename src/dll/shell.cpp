@@ -156,7 +156,7 @@ FARPROC sb_wrap_export(HMODULE module, const char *name, FARPROC original)
 	wchar_t path[MAX_PATH] = L"?";
 	GetModuleFileNameW(module, path, MAX_PATH);
 	int build = sb_object_build(module);
-	sb_log("lookup %s in %ls (module %p): build %d", name, path, (void *)module, build);
+	sb_log("lookup %s in %s (module %p): build %d", name, sb_utf8(path).c_str(), (void *)module, build);
 	if (build < 0)
 		return original;
 	g_object = module;

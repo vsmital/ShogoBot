@@ -27,6 +27,12 @@ void sb_log_open()
 	                     FILE_ATTRIBUTE_NORMAL, nullptr);
 }
 
+std::string sb_utf8(const wchar_t *text)
+{
+	char out[MAX_PATH * 3];
+	return WideCharToMultiByte(CP_UTF8, 0, text, -1, out, sizeof out, nullptr, nullptr) ? out : "?";
+}
+
 void sb_log(const char *fmt, ...)
 {
 	char buf[1024];

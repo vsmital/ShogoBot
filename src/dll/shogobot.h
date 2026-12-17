@@ -3,9 +3,12 @@
 
 #include <stdint.h>
 
+#include <string>
+
 // log.cpp: %LOCALAPPDATA%\shogobot\shogobot.log, shared by every process of a session (appended).
 void sb_log_open();
 void sb_log(const char *fmt, ...);
+std::string sb_utf8(const wchar_t *text); // for paths in the log; %ls drops the line at the first accent
 // Logs len bytes at p as hex and ASCII, 16 per line, each line prefixed by what and the offset.
 void sb_log_hex(const char *what, const void *p, size_t len);
 

@@ -4,9 +4,12 @@
 #include "dll/shogobot.h"
 
 #include <math.h>
+#include <share.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include <iterator>
 
 namespace
 {
@@ -64,13 +67,25 @@ BotSettings load()
 	    {.3f, .032f, 9.f, .05f, 4000, .85f, .85f},
 	    {.2f, .018f, 12.f, .06f, 5000, 1.f, 1.f},
 	}};
-	char path[MAX_PATH];
-	const DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", path, sizeof path - 32);
+	// Next to our DLL, else in %LOCALAPPDATA%\shogobot.
+	wchar_t path[MAX_PATH + 32] = L"";
 	FILE *f = nullptr;
-	if (!n || n >= sizeof path - 32)
-		return s;
-	strcat_s(path, "\\shogobot\\shogobot.ini");
-	if (fopen_s(&f, path, "r") || !f)
+	HMODULE self = nullptr;
+	if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+	                       reinterpret_cast<LPCWSTR>(&bot_settings), &self) &&
+	    GetModuleFileNameW(self, path, MAX_PATH) < MAX_PATH)
+		if (wchar_t *slash = wcsrchr(path, L'\\')) {
+			wcscpy_s(slash + 1, path + std::size(path) - slash - 1, L"shogobot.ini");
+			f = _wfsopen(path, L"r", _SH_DENYNO);
+		}
+	if (!f) {
+		const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", path, MAX_PATH);
+		if (!n || n >= MAX_PATH)
+			return s;
+		wcscat_s(path, L"\\shogobot\\shogobot.ini");
+		f = _wfsopen(path, L"r", _SH_DENYNO);
+	}
+	if (!f)
 		return s;
 	BotSettings out = s;
 	char line[256], key[64], value[64];
@@ -86,10 +101,10 @@ BotSettings load()
 	}
 	fclose(f);
 	if (!ok) {
-		sb_log("bots: %s line %d not understood: settings file ignored", path, number);
+		sb_log("bots: %s line %d not understood: settings file ignored", sb_utf8(path).c_str(), number);
 		return s;
 	}
-	sb_log("bots: settings from %s", path);
+	sb_log("bots: settings from %s", sb_utf8(path).c_str());
 	return out;
 }
 } // namespace

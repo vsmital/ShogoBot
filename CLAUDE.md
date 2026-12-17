@@ -20,11 +20,12 @@ Sister projects with the same working method: `D:\KissPsychoBot` (kpcbot, same e
 
 | Path | What |
 |---|---|
-| `tools/` | Analysis tools for 32-bit images (`vendor`, `peinfo`, `strings`, `xref`, `disasm`, `rtti`, `rez`, `ghidra`, `check-docs`, all `.py`; `pe.py` is the shared reader), `build.cmd`, `run-dedicated.ps1`, `run-pair.ps1`, `run-host.ps1`, `run-roam.ps1` |
+| `tools/` | Analysis tools for 32-bit images (`vendor`, `peinfo`, `strings`, `xref`, `disasm`, `rtti`, `rez`, `ghidra`, `check-docs`, all `.py`; `pe.py` is the shared reader), `build.cmd`, `run-dedicated.ps1`, `run-pair.ps1`, `run-host.ps1`, `run-roam.ps1`, `package.ps1` |
 | `vendor/` | Per-build snapshot (gitignored): `bin/`, `rez/`, `analysis/*.tsv`, `ghidra/` |
 | `out/` | Run outputs (gitignored): `out/runs/<time>-<scenario>/` |
 | `Documentation/` | `engine/` reverse-engineered facts, `contracts/` decisions, `implementation/reports/` dated results |
 | `src/` | `launcher/`, `dll/`, `common/` (injection), `nav/` (navigation library), `navtool/` (`shogobot-nav.exe`, offline graphs) |
+| `package/`, `licenses/` | Files for the players' zip |
 | `.claude/agents/` | `re-analyst` (one engine question, with evidence), `game-runner` (one in-game scenario) |
 
 ## Commands

@@ -7,7 +7,7 @@
 - **Bots talk like clients**: every action is the message a real client sends, read by the game's own `OnMessage`. We never write object fields to fake game state.
 - **Navigation is generated per map** from the world's `.DAT`, with OpenBlood2's generator; no shipped files.
 - **Fair senses**: clear line of sight and what a player's HUD shows.
-- **Deathmatch first**; skill 1-5; settings in `%LOCALAPPDATA%\shogobot\shogobot.ini` (`bots=`, `skill=3` or `skill=1,3,5` taken in turn, `1.reaction=1.5`; a bad line voids the file); the launcher's `--bots` and `--skill` win.
+- **Deathmatch first**; skill 1-5; settings in `shogobot.ini` next to the DLL, else in `%LOCALAPPDATA%\shogobot` (`bots=`, `skill=3` or `skill=1,3,5` taken in turn, `1.reaction=1.5`; a bad line voids the file); the launcher's `--bots` and `--skill` win.
 - **Both hosts**: the dedicated server and a game hosted from the game's own wizard run the same bot code.
 
 ## Decisions from M2 (2026-12-17)

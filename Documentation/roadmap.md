@@ -10,7 +10,7 @@ On-foot multiplayer maps only. Only the user accepts a milestone. A lot is done 
 | M3 | Navigation on the 12 maps | Bots roam all 12 maps; the 5-minute check with no bot stuck is not run ([report](implementation/reports/m3_navigation.md)) |
 | M4 | Deathmatch brain: sight, aim, fire, weapons, items, respawn, skill | Done, awaiting acceptance ([report](implementation/reports/m4_brain.md)); no match against a human yet |
 | M5 | Team modes, if the game has any on foot | Open |
-| M6 | In-game host, options, packaging, release | In-game host done, awaiting acceptance ([report](implementation/reports/m6_host.md)); rest open |
+| M6 | In-game host, options, packaging, release | In-game host ([report](implementation/reports/m6_host.md)) and package ([report](implementation/reports/m6_package.md)) done, awaiting acceptance; release open |
 
 ## M1 loader, remaining
 

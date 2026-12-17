@@ -15,6 +15,7 @@ Runtime tests run the real game through `build\shogobot-launch.exe`, usually by 
 - `powershell -File tools\run-pair.ps1 -Name <scenario> -Bots 4 -Seconds 40 [-Shots 5]`: the same server plus a real client joining on loopback, with screenshots in `out/`. The client writes its config, so it runs from a copy of the game in `out\game` (copy the folder there once; set `FullScreenMode = false` in its `dgVoodoo.conf`).
 - `powershell -File tools\run-host.ps1 -Name <scenario> -Map OF_NIGHT -Seconds 60 [-Bots 4] [-Shots 3] [-EndMinutes 1]`: a game hosted by a real client with bots; the script presses the wizard's buttons. Runs from `out\game`; screenshots and log go to the run's folder.
 - `powershell -File tools\run-roam.ps1 -Seconds 110 -Bots 6 -Maps NIGHT,SEC1`: bots only walk; one line per map with goals, links given up, stuck, deaths, rides, climbs, rescues. Run it from a PowerShell prompt or with `-Command`, as `-File` does not split the list.
+- `powershell -File tools\package.ps1`: builds and writes `out\release\shogobot-<version>.zip` from `package/`, `licenses/` and the build.
 - `build\shogobot-nav.exe "<game folder>" worlds/multi/OF_NIGHT.dat [step]`: builds a world's graph offline and lists doors, lifts, ladders, and what each start point reaches.
 
 ## Test switches (environment variables)

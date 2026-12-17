@@ -17,6 +17,26 @@
 
 static HANDLE g_child;
 
+// The C library's wide output stops at the first accent.
+static void say(const wchar_t *fmt, ...)
+{
+	wchar_t msg[1024];
+	va_list ap;
+	va_start(ap, fmt);
+	_vsnwprintf_s(msg, _countof(msg), _TRUNCATE, fmt, ap);
+	va_end(ap);
+	const std::wstring line = std::wstring(L"[shogobot-launch] ") + msg + L"\r\n";
+	const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+	DWORD n;
+	if (GetConsoleMode(out, &n)) {
+		WriteConsoleW(out, line.c_str(), static_cast<DWORD>(line.size()), &n, nullptr);
+		return;
+	}
+	char utf8[4096];
+	const int bytes = WideCharToMultiByte(CP_UTF8, 0, line.c_str(), static_cast<int>(line.size()), utf8, sizeof utf8, nullptr, nullptr);
+	WriteFile(out, utf8, bytes, &n, nullptr);
+}
+
 [[noreturn]] static void fail(const wchar_t *fmt, ...)
 {
 	wchar_t msg[1024];
@@ -24,10 +44,14 @@ static HANDLE g_child;
 	va_start(ap, fmt);
 	_vsnwprintf_s(msg, _countof(msg), _TRUNCATE, fmt, ap);
 	va_end(ap);
-	fwprintf(stderr, L"[shogobot-launch] %ls\n", msg);
-	fflush(stderr);
+	say(L"%ls", msg);
 	if (g_child)
 		TerminateProcess(g_child, 1);
+	DWORD pids[2];
+	if (GetConsoleProcessList(pids, 2) == 1) { // double-clicked: the window closes with us
+		say(L"Press Enter to close.");
+		getchar();
+	}
 	exit(1);
 }
 
@@ -80,6 +104,17 @@ static std::wstring play_arguments(const std::wstring &game)
 	return args + L" +multiplayer 1";
 }
 
+// Each start gets a fresh log; the last one is kept. Left alone while another game has it open.
+static void rotate_log()
+{
+	wchar_t dir[MAX_PATH];
+	const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", dir, MAX_PATH);
+	if (!n || n >= MAX_PATH)
+		return;
+	const std::wstring log = std::wstring(dir) + L"\\shogobot\\shogobot";
+	MoveFileExW((log + L".log").c_str(), (log + L".old.log").c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+
 int wmain(int argc, wchar_t **argv)
 {
 	wchar_t self[MAX_PATH];
@@ -129,6 +164,7 @@ int wmain(int argc, wchar_t **argv)
 	// The DLL reads this to know where it was loaded from when it follows Shogo.exe into client.exe.
 	SetEnvironmentVariableW(L"SHOGOBOT_DLL", dll.c_str());
 
+	rotate_log();
 	std::wstring cmd = quote(exe) + args;
 	STARTUPINFOW si = {sizeof si};
 	PROCESS_INFORMATION pi = {};
@@ -136,20 +172,19 @@ int wmain(int argc, wchar_t **argv)
 	                    &si, &pi))
 		fail(L"CreateProcess %ls failed (%lu)", exe.c_str(), GetLastError());
 	g_child = pi.hProcess;
-	wprintf(L"[shogobot-launch] started %ls (pid %lu, suspended)\n", exe_name, pi.dwProcessId);
+	say(L"started %ls (pid %lu, suspended)", exe_name, pi.dwProcessId);
 
 	const char *what = "";
 	DWORD err = sb_inject(pi.hProcess, dll.c_str(), &what);
 	if (err)
 		fail(L"injection failed at %hs (%lu); see %%LOCALAPPDATA%%\\shogobot\\shogobot.log", what, err);
-	wprintf(L"[shogobot-launch] injected; resuming\n");
-	fflush(stdout);
+	say(L"injected; resuming");
 	ResumeThread(pi.hThread);
 	CloseHandle(pi.hThread);
 	WaitForSingleObject(pi.hProcess, INFINITE);
 	DWORD code = 0;
 	GetExitCodeProcess(pi.hProcess, &code);
-	wprintf(L"[shogobot-launch] %ls exited (%lu)\n", exe_name, code);
+	say(L"%ls exited (%lu)", exe_name, code);
 	CloseHandle(pi.hProcess);
 	return 0;
 }
