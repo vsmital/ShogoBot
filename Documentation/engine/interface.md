@@ -49,3 +49,13 @@ After entering, a client sends `0x74`, `0x71`, `0x82` (slot 13, the pistols), th
 The order of `server_de.h` (Blood 2 SDK) holds for every entry we use. Function pointers start at +4: `CreateString` 0x74, `GetStringData` 0x84, `GetClientUserData` 0xf0 (the `CPlayerObj`), `IsCommandOn` 0x144, `GetNextObject` 0x1b8, `GetObjectName` 0x1c0, `GetObjectPos` 0x1d0, `TeleportObject` 0x1e0, `GetObjectRotation` 0x1e8, `GetObjectFlags` 0x1f8, `GetContainerCode` 0x26c, `GetObjectContainers` 0x270 (four arguments: object, object list, **flags list**, size; three crash the server). Virtual functions: `ReadFromMessage*` from 0x40 (float, byte, word, dword, string, vector, compressed vector, compressed position, rotation, object, HSTRING), then +0x80 over the SDK's own list: `GetGlobalForce` 0x88, `MoveObject` 0xe4, `GetObjectDims` 0xf4, `SetVelocity` 0x104.
 
 Bot messages are read through our copy of ServerDE's virtual table, in which the `ReadFromMessage*` slots recognise our own reader (`src/dll/message.cpp`).
+
+## Start points (`object.lto`, 2026-12-17)
+
+| Fact | Evidence |
+|---|---|
+| `0x3f0d0(this = player, from)`, called only at `0x3e998` in the spawn: lists `ShogoStartPoint` objects whose game type `+0x18` equals the player's `+0x438`; in types 1 and 2 a uniform random one (`0x49fa0`), taken or not | disassembly, run (hooked) |
+| The player's `+0x438` is not the server's game type before its first spawn | run |
+| `0x415a0(this = player, pos)`: goes through the living `Sanjuro` objects around the spawn, the telefrag | disassembly (partly read), runs |
+| ServerDE `0xa4` list of objects by class name (first link, count; link = object, next), `0xb0` frees it, `0x140` object to game object | disassembly, run (called) |
+| C runtime `rand` is not seeded on the server thread, so each match drew the same start points | runs: identical first spawns in 8 of 8 |

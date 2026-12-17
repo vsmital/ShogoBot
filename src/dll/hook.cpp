@@ -41,3 +41,19 @@ void *sb_hook_import_ex(HMODULE module, const char *dll, const char *function, u
 	}
 	return nullptr;
 }
+
+bool sb_hook_call(HMODULE module, uint32_t at, uint32_t target, void *with)
+{
+	auto *call = reinterpret_cast<uint8_t *>(module) + at;
+	int32_t to;
+	memcpy(&to, call + 1, 4);
+	if (call[0] != 0xe8 || call + 5 + to != reinterpret_cast<uint8_t *>(module) + target)
+		return false;
+	to = static_cast<int32_t>(static_cast<uint8_t *>(with) - (call + 5));
+	DWORD old;
+	if (!VirtualProtect(call, 5, PAGE_EXECUTE_READWRITE, &old))
+		return false;
+	memcpy(call + 1, &to, 4);
+	VirtualProtect(call, 5, old, &old);
+	return true;
+}

@@ -161,6 +161,7 @@ FARPROC sb_wrap_export(HMODULE module, const char *name, FARPROC original)
 		return original;
 	g_object = module;
 	if (setup) {
+		sb_bots_object_loaded(module);
 		g_setup = reinterpret_cast<ObjectDLLSetupFn>(original);
 		return reinterpret_cast<FARPROC>(sb_object_dll_setup);
 	}

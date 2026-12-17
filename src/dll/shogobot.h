@@ -17,6 +17,9 @@ void *sb_hook_import(HMODULE module, const char *dll, const char *function, void
 // By name, or by ordinal when function is null.
 void *sb_hook_import_ex(HMODULE module, const char *dll, const char *function, uint16_t ordinal, void *replacement);
 
+// Sends the call at RVA `at` to `with` instead of `target`; false when the code is not what we know.
+bool sb_hook_call(HMODULE module, uint32_t at, uint32_t target, void *with);
+
 // net.cpp: BindIP compat fix on a module's Winsock bind; SHOGOBOT_NETTRACE=1 also logs its socket calls.
 void sb_net_attach(HMODULE module, const char *what);
 
@@ -61,6 +64,7 @@ void *sb_server_mgr(); // the engine's server manager, null outside a known buil
 
 // bots.cpp: bots as engine clients without a connection (server thread only).
 void sb_bots_attach(HMODULE server_module); // server.dll or Client.exe
+void sb_bots_object_loaded(HMODULE object); // object.lto, a known build
 void sb_bots_game_over(); // the server shell is deleted
 void sb_bots_world_started(const char *world);
 void sb_bots_entered(void *client); // after OnClientEnterWorld

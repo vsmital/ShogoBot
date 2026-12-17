@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(shogobot VERSION 0.1.2 LANGUAGES CXX)
+project(shogobot VERSION 0.1.3 LANGUAGES CXX)
 
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
   message(FATAL_ERROR "shogobot targets the 32-bit game: configure with the x86 MSVC toolset (tools\\build.cmd)")

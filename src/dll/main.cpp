@@ -1,6 +1,8 @@
 // shogobot.dll: injected suspended into Shogo.exe, Client.exe or ShogoSrv.exe (loader contract).
 #include "dll/shogobot.h"
 
+#include <utility>
+
 #include <string.h>
 #include <wchar.h>
 
@@ -70,6 +72,17 @@ BOOL WINAPI sb_create_process_a(LPCSTR app, LPSTR cmd, LPSECURITY_ATTRIBUTES pa,
 	return TRUE;
 }
 
+// The game turns every pixel Windows smooths into a solid one, which fills in the small letters of its messages.
+HFONT WINAPI sb_create_font_a(int height, int width, int escapement, int orientation, int weight, DWORD italic, DWORD underline,
+                              DWORD strike, DWORD charset, DWORD out, DWORD clip, DWORD, DWORD pitch, LPCSTR face)
+{
+	static bool logged;
+	if (!std::exchange(logged, true))
+		sb_log("fonts: '%s' height %d weight %d, smoothing off", face ? face : "", height, weight);
+	return CreateFontA(height, width, escapement, orientation, weight, italic, underline, strike, charset, out, clip,
+	                   NONANTIALIASED_QUALITY, pitch, face);
+}
+
 void attach(HMODULE self)
 {
 	sb_log_open();
@@ -85,6 +98,8 @@ void attach(HMODULE self)
 		sb_log("Shogo.exe: CreateProcessA import %s", prev ? "hooked" : "NOT FOUND");
 	} else if (!_wcsicmp(base, L"client.exe")) {
 		hook_lookups(host, "client.exe");
+		if (!sb_hook_import(host, "GDI32.dll", "CreateFontA", reinterpret_cast<void *>(sb_create_font_a)))
+			sb_log("client.exe: CreateFontA import NOT FOUND");
 		sb_net_attach(host, "client.exe");
 		sb_world_attach(host); // client.exe hosts with its own copy of the server code
 		sb_bots_attach(host);

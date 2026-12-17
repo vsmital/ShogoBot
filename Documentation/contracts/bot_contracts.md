@@ -31,6 +31,7 @@
 
 - **The client's rules are kept by the bot**, as the server checks none of them: time between shots, reload after a clip, time to change weapons, no mech weapons on foot.
 - **Senses**: 160 degrees of view, or all around for 1.5 s after being hurt; a clear line from eye to eye against the world; a lost enemy is followed to where it was last seen.
+- **Free start points**: the game draws any start point and kills whoever stands there. In a game with bots everybody, people too, gets a random one with no living player within 300 units, else the one farthest from all; a bot waits up to 15 s for a free one. Log: `spawn:`.
 - **Spawn grace**: bots leave a player alone for 2 s after it spawns.
 - **Aim**: limited turning speed plus an error renewed four times a second. A bot fires when its view has settled where it meant to aim, the error included.
 - **Items**: a bot knows where the map's items lie. It learns that one is gone only by seeing the place or getting there, then expects it back after the respawn time.

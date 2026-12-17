@@ -153,6 +153,7 @@ std::vector<Item> g_items;           // of the world file
 std::vector<bool> g_harmful_nodes;
 float g_lowest;                      // under every node
 int g_wanted;            // bots to add to the running world
+float g_join_wait;       // how long the next bot has waited for a free start point
 bool g_remove;           // the running world takes no bots
 DWORD g_world_at;
 std::string g_world;     // the running on-foot world
@@ -1400,6 +1401,94 @@ bool someone_loads()
 	return false;
 }
 
+// --- start points -------------------------------------------------------------------------------------------
+// object.lto's spawn picks any start point at random, taken or not, and kills whoever stands there.
+constexpr uint32_t kPickStart = 0x3f0d0, kPickStartCall = 0x3e998;
+constexpr int kFindObjects = 0xa4, kFreeList = 0xb0, kHandleToObject = 0x140; // ServerDE
+constexpr int kPlayerGameType = 0x438, kStartGameType = 0x18;
+constexpr float kStartWait = 15; // seconds a bot waits for a free one; the others stand still until navigation is ready
+constexpr float kStartRoom = 300; // a start point is free with no living player this close
+using PickStartFn = void *(__thiscall *)(void *player, void *from);
+PickStartFn g_pick_start;
+
+struct Start {
+	void *object;
+	float nearest; // living player other than the one to spawn
+};
+
+// Without a player (one about to join), for the game type of those alive.
+std::vector<Start> starts_for(void *player)
+{
+	int type = player ? field<int>(player, kPlayerGameType) : 0;
+	struct Link {
+		void *handle;
+		Link *next;
+	};
+	struct List {
+		Link *first;
+		int count;
+	};
+	std::vector<Vec> living;
+	void *mgr = sb_server_mgr();
+	void *end = static_cast<uint8_t *>(mgr) + 0x2f8;
+	for (void *n = field<void *>(mgr, 0x2fc); n != end; n = field<void *>(n, 4)) {
+		void *c = field<void *>(n, 8);
+		void *p = field<int>(c, kClientState) == 3 ? sb_de<void *(__cdecl *)(void *)>(kGetClientUserData)(c) : nullptr;
+		if (p && p != player && field<int>(p, kPlayerState) == kAlive)
+			living.push_back(object_pos(p));
+		if (!player && p && field<int>(p, kPlayerState) == kAlive)
+			type = field<int>(p, kPlayerGameType);
+	}
+	if (!player && living.empty())
+		return {};
+	std::vector<Start> out;
+	List *list = sb_de<List *(__cdecl *)(const char *)>(kFindObjects)("ShogoStartPoint");
+	if (!list)
+		return out;
+	for (Link *l = list->first; l; l = l->next) {
+		void *o = sb_de<void *(__cdecl *)(void *)>(kHandleToObject)(l->handle);
+		if (!o || field<int>(o, kStartGameType) != type)
+			continue;
+		Start s{o, 1e9f};
+		for (Vec q : living)
+			s.nearest = fminf(s.nearest, length(q - object_pos(o)));
+		out.push_back(s);
+	}
+	sb_de<void(__cdecl *)(List *)>(kFreeList)(list);
+	return out;
+}
+
+bool start_free(void *player)
+{
+	const auto all = starts_for(player);
+	return all.empty() || std::any_of(all.begin(), all.end(), [](const Start &s) { return s.nearest > kStartRoom; });
+}
+
+// A bot let in but not seen at its start point yet.
+bool bot_entering()
+{
+	return std::any_of(g_bots.begin(), g_bots.end(), [](const Bot &b) {
+		return (field<uint32_t>(b.client, kFlags) & kLocal) || (b.entered && (!b.player || b.player_state == -1));
+	});
+}
+
+void *__fastcall sb_pick_start(void *player, void *, void *from)
+{
+	if (g_world.empty() || !g_wanted || !sb_server_mgr() || field<int>(player, kPlayerGameType) == 0)
+		return g_pick_start(player, from);
+	auto all = starts_for(player);
+	if (all.empty())
+		return g_pick_start(player, from);
+	// Any free one, else the one farthest from everybody.
+	std::sort(all.begin(), all.end(), [](const Start &a, const Start &b) { return a.nearest > b.nearest; });
+	const size_t free = static_cast<size_t>(std::count_if(all.begin(), all.end(), [](const Start &s) { return s.nearest > kStartRoom; }));
+	const Start &s = all[free ? static_cast<size_t>(uniform() * static_cast<float>(free)) : 0];
+	const Vec at = object_pos(s.object);
+	sb_log("spawn: player %p at (%.0f %.0f %.0f), nearest other %.0f, %zu of %zu start points free", player, at.x, at.y, at.z,
+	       s.nearest > 1e8f ? -1.f : s.nearest, free, all.size());
+	return s.object;
+}
+
 void note_living()
 {
 	void *mgr = sb_server_mgr();
@@ -1425,8 +1514,11 @@ void update_bot(Bot &b, float dt)
 		if (state != 3)
 			b.player = nullptr;
 	}
-	if (state == 1 && !b.entered && !(field<uint32_t>(b.client, kFlags) & kLocal) && !someone_loads())
-		field<uint32_t>(b.client, kFlags) |= kLocal; // the engine lets it in on its next update
+	if (state == 1 && !b.entered && !(field<uint32_t>(b.client, kFlags) & kLocal) && !someone_loads()) {
+		b.dead_for += dt;
+		if (b.dead_for > kStartWait || (!bot_entering() && start_free(nullptr)))
+			field<uint32_t>(b.client, kFlags) |= kLocal; // the engine lets it in on its next update
+	}
 	if (state == 2 && field<int>(b.client, kEnterAck) != 3)
 		field<int>(b.client, kEnterAck) = 3; // the message a real client sends once it has loaded the world
 	if (state != 3 || !b.entered)
@@ -1463,7 +1555,7 @@ void update_bot(Bot &b, float dt)
 			send_update(b);
 		}
 		b.dead_for += dt;
-		if (b.dead_for > 2) {
+		if (b.dead_for > 2 && (b.dead_for > kStartWait || start_free(b.player))) {
 			b.dead_for = 0;
 			sb_msg_deliver(b.client, kRespawn, {});
 		}
@@ -1552,9 +1644,15 @@ void sb_bots_attach(HMODULE server_module)
 		if (!strcmp(hex, c.sha256)) {
 			g_server = server_module;
 			g_code = &c;
-			srand(GetTickCount());
 			sb_log("bots: server code of %s known", c.module);
 		}
+}
+
+void sb_bots_object_loaded(HMODULE object)
+{
+	g_pick_start = reinterpret_cast<PickStartFn>(reinterpret_cast<uint8_t *>(object) + kPickStart);
+	if (!sb_hook_call(object, kPickStartCall, kPickStart, reinterpret_cast<void *>(sb_pick_start)))
+		sb_log("bots: start point choice NOT hooked");
 }
 
 // The host left the game: the engine frees the clients itself.
@@ -1575,6 +1673,7 @@ void sb_bots_world_started(const char *world)
 {
 	if (!g_server)
 		return;
+	srand(GetTickCount()); // here: each thread has its own sequence
 	bool ok = sb_world_on_foot(world);
 	g_wanted = ok ? static_cast<int>(bot_settings().bots) : 0;
 	g_remove = !ok;
@@ -1582,6 +1681,7 @@ void sb_bots_world_started(const char *world)
 	for (Bot &b : g_bots) { // they re-enter like any client
 		b.player = nullptr;
 		b.entered = false;
+		b.dead_for = 0;
 		b.client_state = -1;
 		field<uint32_t>(b.client, kFlags) &= ~kLocal;
 	}
@@ -1616,8 +1716,14 @@ void sb_bots_update(float dt)
 		g_remove = false;
 		remove_bots();
 	}
-	if (static_cast<int>(g_bots.size()) < g_wanted && GetTickCount() - g_world_at > 2000 && !someone_loads() && !add_bot())
-		g_wanted = 0;
+	if (static_cast<int>(g_bots.size()) < g_wanted && GetTickCount() - g_world_at > 2000 && !someone_loads()) {
+		g_join_wait += dt;
+		if (g_join_wait > kStartWait || (!bot_entering() && start_free(nullptr))) {
+			g_join_wait = 0;
+			if (!add_bot())
+				g_wanted = 0;
+		}
+	}
 	g_time += dt;
 	if (const float scale = g_world.empty() ? g_run_scale : run_scale(); scale != g_run_scale) {
 		g_run_scale = scale; // the host can change it during the game

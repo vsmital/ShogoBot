@@ -76,23 +76,6 @@ void __cdecl sb_frame(uint32_t ticks)
 	}
 	g_limiter(ticks);
 }
-
-// Sends the call at `at` to `with` instead of `target`.
-bool redirect(HMODULE module, uint32_t at, uint32_t target, void *with)
-{
-	auto *call = reinterpret_cast<uint8_t *>(module) + at;
-	int32_t to;
-	memcpy(&to, call + 1, 4);
-	if (call[0] != 0xe8 || call + 5 + to != reinterpret_cast<uint8_t *>(module) + target)
-		return false;
-	to = static_cast<int32_t>(static_cast<uint8_t *>(with) - (call + 5));
-	DWORD old;
-	if (!VirtualProtect(call, 5, PAGE_EXECUTE_READWRITE, &old))
-		return false;
-	memcpy(call + 1, &to, 4);
-	VirtualProtect(call, 5, old, &old);
-	return true;
-}
 } // namespace
 
 void sb_frames_attach(HMODULE client)
@@ -103,8 +86,8 @@ void sb_frames_attach(HMODULE client)
 	g_limiter = reinterpret_cast<LimiterFn>(base + kLimiter);
 	g_update = reinterpret_cast<UpdateFn>(base + kUpdate);
 	g_update_rate = reinterpret_cast<int *>(base + kUpdateRate);
-	if (!redirect(client, kLimiterCall, kLimiter, reinterpret_cast<void *>(sb_frame)) ||
-	    !redirect(client, kUpdateCall, kUpdate, reinterpret_cast<void *>(sb_update_read))) {
+	if (!sb_hook_call(client, kLimiterCall, kLimiter, reinterpret_cast<void *>(sb_frame)) ||
+	    !sb_hook_call(client, kUpdateCall, kUpdate, reinterpret_cast<void *>(sb_update_read))) {
 		sb_log("frames: unknown Client.exe");
 		return;
 	}
