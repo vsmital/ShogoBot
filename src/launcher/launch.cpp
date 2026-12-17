@@ -1,0 +1,136 @@
+// shogobot-launch.exe [--dedicated | --client] [--game DIR] [game arguments...]
+//
+// The game folder: --game, else SHOGOBOT_GAME, else this program's folder if it holds Shogo.exe, else GOG's
+// registry entry. Default: starts Shogo.exe (the game's launcher) with shogobot.dll; the DLL follows it into
+// CLIENT.EXE, so the game keeps the command line Shogo.exe builds. The arguments reach the DLL as SHOGOBOT_ARGS.
+// --dedicated starts ShogoSrv.exe; --client starts Client.exe directly with the given arguments.
+#include <windows.h>
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string>
+
+#include "common/inject.h"
+
+static HANDLE g_child;
+
+[[noreturn]] static void fail(const wchar_t *fmt, ...)
+{
+	wchar_t msg[1024];
+	va_list ap;
+	va_start(ap, fmt);
+	_vsnwprintf_s(msg, _countof(msg), _TRUNCATE, fmt, ap);
+	va_end(ap);
+	fwprintf(stderr, L"[shogobot-launch] %ls\n", msg);
+	fflush(stderr);
+	if (g_child)
+		TerminateProcess(g_child, 1);
+	exit(1);
+}
+
+static bool file_exists(const std::wstring &p)
+{
+	DWORD a = GetFileAttributesW(p.c_str());
+	return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+static std::wstring dir_of(const std::wstring &p)
+{
+	size_t s = p.find_last_of(L"\\/");
+	return s == std::wstring::npos ? L"." : p.substr(0, s);
+}
+
+static std::wstring quote(const std::wstring &a)
+{
+	if (!a.empty() && a.find_first_of(L" \t\"") == std::wstring::npos)
+		return a;
+	std::wstring q = L"\"";
+	for (wchar_t c : a) {
+		if (c == L'"')
+			q += L'\\';
+		q += c;
+	}
+	return q + L"\"";
+}
+
+// GOG's install record of the game (product 1207658659).
+static std::wstring registry_game()
+{
+	for (const wchar_t *k : {L"SOFTWARE\\GOG.com\\Games\\1207658659", L"SOFTWARE\\WOW6432Node\\GOG.com\\Games\\1207658659"}) {
+		wchar_t buf[MAX_PATH] = L"";
+		DWORD n = sizeof buf;
+		if (!RegGetValueW(HKEY_LOCAL_MACHINE, k, L"path", RRF_RT_REG_SZ, nullptr, buf, &n) &&
+		    file_exists(std::wstring(buf) + L"\\Shogo.exe"))
+			return buf;
+	}
+	return {};
+}
+
+int wmain(int argc, wchar_t **argv)
+{
+	wchar_t self[MAX_PATH];
+	if (!GetModuleFileNameW(nullptr, self, MAX_PATH))
+		fail(L"GetModuleFileName failed");
+	std::wstring dll = dir_of(self) + L"\\shogobot.dll";
+
+	enum { SHOGO, DEDICATED, CLIENT } mode = SHOGO;
+	std::wstring game, args;
+	wchar_t env[MAX_PATH];
+	if (GetEnvironmentVariableW(L"SHOGOBOT_GAME", env, MAX_PATH) - 1 < MAX_PATH - 1)
+		game = env;
+	if (GetEnvironmentVariableW(L"SHOGOBOT_DLL", env, MAX_PATH) - 1 < MAX_PATH - 1)
+		dll = env;
+	for (int i = 1; i < argc; i++) {
+		std::wstring a = argv[i];
+		if (a == L"--dedicated")
+			mode = DEDICATED;
+		else if (a == L"--client")
+			mode = CLIENT;
+		else if (a == L"--game" && i + 1 < argc)
+			game = argv[++i];
+		else
+			args += L" " + quote(a);
+	}
+	if (game.empty() && file_exists(dir_of(self) + L"\\Shogo.exe"))
+		game = dir_of(self);
+	if (game.empty())
+		game = registry_game();
+	if (game.empty())
+		fail(L"game folder not found; pass --game DIR or set SHOGOBOT_GAME");
+	if (mode == SHOGO)
+		SetEnvironmentVariableW(L"SHOGOBOT_ARGS", args.c_str());
+	const wchar_t *exe_name = mode == DEDICATED ? L"ShogoSrv.exe" : mode == CLIENT ? L"Client.exe" : L"Shogo.exe";
+	std::wstring exe = game + L"\\" + exe_name;
+	if (!file_exists(exe))
+		fail(L"%ls not found; pass --game DIR or set SHOGOBOT_GAME", exe.c_str());
+	if (!file_exists(dll))
+		fail(L"shogobot.dll not found (%ls)", dll.c_str());
+
+	// The DLL reads this to know where it was loaded from when it follows Shogo.exe into client.exe.
+	SetEnvironmentVariableW(L"SHOGOBOT_DLL", dll.c_str());
+
+	std::wstring cmd = quote(exe) + args;
+	STARTUPINFOW si = {sizeof si};
+	PROCESS_INFORMATION pi = {};
+	if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, CREATE_SUSPENDED, nullptr, game.c_str(),
+	                    &si, &pi))
+		fail(L"CreateProcess %ls failed (%lu)", exe.c_str(), GetLastError());
+	g_child = pi.hProcess;
+	wprintf(L"[shogobot-launch] started %ls (pid %lu, suspended)\n", exe_name, pi.dwProcessId);
+
+	const char *what = "";
+	DWORD err = sb_inject(pi.hProcess, dll.c_str(), &what);
+	if (err)
+		fail(L"injection failed at %hs (%lu); see %%LOCALAPPDATA%%\\shogobot\\shogobot.log", what, err);
+	wprintf(L"[shogobot-launch] injected; resuming\n");
+	fflush(stdout);
+	ResumeThread(pi.hThread);
+	CloseHandle(pi.hThread);
+	WaitForSingleObject(pi.hProcess, INFINITE);
+	DWORD code = 0;
+	GetExitCodeProcess(pi.hProcess, &code);
+	wprintf(L"[shogobot-launch] %ls exited (%lu)\n", exe_name, code);
+	CloseHandle(pi.hProcess);
+	return 0;
+}

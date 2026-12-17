@@ -1,0 +1,17 @@
+# Engine clients
+
+The client record and its admission states are the same as in KISS Psycho Circus (kpcbot's `engine/clients.md`); offsets are in [symbols.md](symbols.md#structures).
+
+## How a bot joins (confirmed on `server.dll`, 2026-12-17)
+
+1. `CreateClient(manager, NULL, 0)`: the record is linked into the client list in state 1.
+2. Set flag 0x100 (hello received) and flag 2 (local). Without the local flag the client stays in state 1, waiting for the file-list handshake.
+3. The engine calls the shell's `OnClientEnterWorld`, which returns a player object; state becomes 2.
+4. Set +0x2b4 to 3, the acknowledgement a real client sends once it has loaded the world; state becomes 3. Clear the local flag.
+5. `RemoveClient(manager, client)` takes it out again; the server keeps running.
+
+The player object exists from step 3, but the game's multiplayer init message (candidate `0x74`) has not been sent, so the bot has no name and has not been shown to spawn.
+
+## `Client.exe`
+
+The built-in server is a separate compilation of the same code: `g_pServerMgr` is at `0x8c6a8`. `CreateClient` (about `0x434f0`) and `RemoveClient` (`0x440a0`) are candidates; our code creates bots in `server.dll` only.

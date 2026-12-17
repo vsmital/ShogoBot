@@ -1,0 +1,14 @@
+# Loader
+
+## Decisions (2026-12-17)
+
+- **Inject a DLL; patch nothing on disk.** As kpcbot: `shogobot-launch.exe` starts the game suspended, loads `shogobot.dll` in a remote thread, resumes. Replacing `object.lto` through a mod REZ was rejected: it needs a full rebuild of the game module from Monolith's source (see [NOTICE.md](../../NOTICE.md)).
+- **Import-table hooks and table swaps only**, no code patching. `ShogoSrv.exe`: `LoadLibraryA` catches `server.dll`, whose `GetProcAddress` is then hooked. `Client.exe` has the server built in: its own `GetProcAddress`. `Shogo.exe`: `CreateProcessA`, to follow into `Client.exe`.
+- **Refuse unknown builds** by SHA-256 of `object.lto` (shell) and of the server code (`server.dll`, `Client.exe`); anything else is logged and left alone.
+- **Bind fix**: the engine's bind to `255.255.255.255` (empty `BindIP`) becomes `INADDR_ANY`, as in kpcbot. Not shown to be needed for Shogo yet.
+- **Static CRT, C++20, MSVC x86**, CMake with Ninja.
+
+## Open questions
+
+1. Does the injected `Client.exe` host work? (roadmap L1)
+2. Should other builds (retail 2.2, ShogoFRESH's modules) be supported?
