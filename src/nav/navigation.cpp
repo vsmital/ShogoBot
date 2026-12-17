@@ -23,12 +23,8 @@ namespace OpenBlood2
         {
             return std::hypot(b.x - a.x, b.z - a.z);
         }
-        // Original CMoveMgr: ground whose normal has x + z above y is steep: the body
-        // is pushed down it and cannot jump (a directional source quirk).
-        bool steep(DVector n)
-        {
-            return n.z + n.x > n.y;
-        }
+        // Shogo: a body stands on ground no steeper than this (Documentation/engine/movement.md).
+        constexpr float kGround = .76f;
         bool finite_nonnegative(float v)
         {
             return std::isfinite(v) && v >= 0 && v <= 1e6f;
@@ -44,7 +40,7 @@ namespace OpenBlood2
 
         // Cache image: "B2NV", format, key, agent, grid, report, counts, nodes, edges.
         constexpr std::array<std::uint8_t, 4> image_magic{'B', '2', 'N', 'V'};
-        constexpr std::uint32_t image_format = 1;
+        constexpr std::uint32_t image_format = 2;
         constexpr std::uint64_t image_header = 4 + 4 + 32 + 10 * 4 + 4 + 3 * 4 + 10 * 8 + 4 + 4;
         constexpr std::uint64_t image_node = 3 * 4 + 5 * 4, image_edge = 4 + 1 + 4;
         struct ImageWriter
@@ -424,8 +420,7 @@ namespace OpenBlood2
                 const DVector from{x, y + agent.half.y + agent.step + .01f, z}, to{x, y + agent.half.y - 2, z};
                 if (report.probes >= limits.probes)
                     return fail("Navigation probe limit exceeded");
-                if (probe(from, to, hit) != CollisionQuery::Hit || hit.start_solid || hit.normal.y < .5f ||
-                    steep(hit.normal))
+                if (probe(from, to, hit) != CollisionQuery::Hit || hit.start_solid || hit.normal.y < kGround)
                 {
                     ++report.rejected_standing;
                     continue;
@@ -489,7 +484,7 @@ namespace OpenBlood2
                     const float push = vector_dot(v, hit.normal);
                     if (push < 0)
                         v = vector_subtract(v, vector_scale(hit.normal, push));
-                    if (hit.normal.y >= .5f && !steep(hit.normal) && v.y <= .01f)
+                    if (hit.normal.y >= kGround && v.y <= .01f)
                         grounded = true;
                 }
                 if (report.probes >= limits.probes)
@@ -540,7 +535,7 @@ namespace OpenBlood2
             {
                 CollisionHit ground;
                 return probe(at, {at.x, at.y - depth, at.z}, ground) == CollisionQuery::Hit && !ground.start_solid &&
-                       ground.normal.y >= .5f;
+                       ground.normal.y >= kGround;
             };
             CollisionHit hit;
             // Level ground and ramps: the straight segment between the two bodies,
@@ -579,7 +574,7 @@ namespace OpenBlood2
                     continue;
                 CollisionHit landing;
                 if (probe(across, {b.position.x, b.position.y - 2, b.position.z}, landing) != CollisionQuery::Hit ||
-                    landing.start_solid || landing.normal.y < .5f || std::abs(landing.point.y - b.position.y) > 2)
+                    landing.start_solid || landing.normal.y < kGround || std::abs(landing.point.y - b.position.y) > 2)
                     continue;
                 if (!classify(up.y - a.position.y))
                     continue;

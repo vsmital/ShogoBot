@@ -32,6 +32,7 @@ add_library(shogobot SHARED
   src/dll/build.cpp
   src/dll/world.cpp
   src/dll/bots.cpp
+  src/dll/brain.cpp
   src/dll/message.cpp
   src/dll/nav.cpp
   src/dll/shell.cpp

@@ -7,7 +7,7 @@
 - **Bots talk like clients**: every action is the message a real client sends, read by the game's own `OnMessage`. We never write object fields to fake game state.
 - **Navigation is generated per map** from the world's `.DAT`, with OpenBlood2's generator; no shipped files.
 - **Fair senses**: clear line of sight and what a player's HUD shows.
-- **Deathmatch first**; skill 1-5; settings in `%LOCALAPPDATA%\shogobot\shogobot.ini` (planned).
+- **Deathmatch first**; skill 1-5; settings in `%LOCALAPPDATA%\shogobot\shogobot.ini` (`bots=`, `skill=3` or `skill=1,3,5` taken in turn, `1.reaction=1.5`; a bad line voids the file); the launcher's `--bots` and `--skill` win.
 - **Dedicated server first**, then the in-game host.
 
 ## Decisions from M2 (2026-12-17)
@@ -26,6 +26,14 @@
 - **One rider per small lift, one climber per ladder**: two players block each other.
 - **Damaging liquid is never entered; a bot in other liquid leaves it after 12 s.**
 - **Rescue teleport**: a bot wedged in the world for 1.5 s is moved to the nearest node (log: `WEDGED`). This is the one place where a bot does what a player cannot; a node that wedges twice is closed.
+
+## Decisions from M4 (2026-12-17)
+
+- **The client's rules are kept by the bot**, as the server checks none of them: time between shots, reload after a clip, time to change weapons, no mech weapons on foot.
+- **Senses**: 160 degrees of view, or all around for 1.5 s after being hurt; a clear line from eye to eye against the world; a lost enemy is followed to where it was last seen.
+- **Aim**: limited turning speed plus an error renewed four times a second. A bot fires when its view has settled where it meant to aim, the error included.
+- **Items**: a bot knows where the map's items lie. It learns that one is gone only by seeing the place or getting there, then expects it back after the respawn time.
+- **Not used**: the Kato grenade (its blast is wider than its throw), the squeaky toy, the rifle's zoom, weapons dropped by the dead.
 
 ## Open questions
 

@@ -1,4 +1,4 @@
-// shogobot-launch.exe [--dedicated | --client] [--game DIR] [--bots N] [game arguments...]
+// shogobot-launch.exe [--dedicated | --client] [--game DIR] [--bots N] [--skill 1..5[,..]] [game arguments...]
 //
 // The game folder: --game, else SHOGOBOT_GAME, else this program's folder if it holds Shogo.exe, else GOG's
 // registry entry. Default: starts Shogo.exe (the game's launcher) with shogobot.dll; the DLL follows it into
@@ -91,6 +91,8 @@ int wmain(int argc, wchar_t **argv)
 			game = argv[++i];
 		else if (a == L"--bots" && i + 1 < argc)
 			SetEnvironmentVariableW(L"SHOGOBOT_BOTS", argv[++i]);
+		else if (a == L"--skill" && i + 1 < argc)
+			SetEnvironmentVariableW(L"SHOGOBOT_SKILL", argv[++i]);
 		else
 			args += L" " + quote(a);
 	}

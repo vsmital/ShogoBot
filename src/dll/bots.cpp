@@ -1,6 +1,7 @@
 // Bots as engine clients without a connection (Documentation/engine/clients.md): the engine's own
 // CreateClient(server, NULL, 0), then the messages a real client sends, read by the game's own handlers
 // (interface.md). Everything else is the engine's and the game's. Server thread only (shell Update).
+#include "dll/brain.h"
 #include "dll/nav.h"
 #include "dll/shogobot.h"
 
@@ -11,6 +12,7 @@
 #include <algorithm>
 #include <iterator>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace
@@ -24,9 +26,10 @@ constexpr uint32_t kGotHello = 0x100;
 constexpr uint32_t kLocal = 2; // skips the file-list handshake; carried only until the bot is in the world
 // Game player object (symbols.md)
 constexpr float kBreath = 12; // seconds in liquid before a bot heads out
-constexpr int kObjHandle = 0x8, kWeapon = 0x130, kWeapons = 0x13c, kHealth = 0x1dc, kRunVelocity = 0xac, kRunScale = 0x370, kMoveTolerance = 0x3c0,
+constexpr int kObjHandle = 0x8, kWeapon = 0x130, kWeapons = 0x13c, kMaxHealth = 0x1d8, kHealth = 0x1dc, kMaxArmor = 0x1e0, kArmor = 0x1e4, kRunVelocity = 0xac, kRunScale = 0x370, kMoveTolerance = 0x3c0,
               kPositionStamp = 0x404, kPlayerState = 0x418, kFrags = 0x52c;
-constexpr int kWeaponId = 0x90, kWeaponOwned = 0x6c, kWeaponCount = 0x17;
+constexpr int kWeaponId = 0x90, kWeaponOwned = 0x6c, kWeaponAmmo = 0x70, kWeaponClip = 0x74, kWeaponCount = 0x17;
+constexpr uint32_t kVisible = 1; // object flag; a taken item has it cleared until it is back
 constexpr int kAlive = 1, kDead = 2;
 // ServerDE
 constexpr int kGetClientUserData = 0xf0, kIsCommandOn = 0x144, kGetObjectPos = 0x1d0, kTeleportObject = 0x1e0, kGetObjectRotation = 0x1e8;
@@ -66,7 +69,7 @@ struct Bot {
 	int frags = 0;
 	Vec pos, vel, half;
 	int lift = -1; // the lift it stands on
-	float yaw = 0, pitch = 0;
+	float yaw = 0, pitch = 0; // where it looks; pitch is positive downward
 	bool entered = false; // OnClientEnterWorld has run in the current world; before that the player may be a freed one
 	bool on_ground = false;
 	uint8_t stamp = 0;
@@ -86,6 +89,20 @@ struct Bot {
 	float under = 0;         // time in liquid; a player drowns after 35 s
 	bool surfacing = false;  // on the way out of it
 	int spot = 0; // test spot steps done this life
+	// Fighting
+	unsigned skill = 3;
+	void *enemy = nullptr; // the player being fought or followed
+	Vec enemy_pos, enemy_vel;
+	bool enemy_visible = false;
+	float enemy_seen = 0, enemy_lost = 0;        // seconds in sight without a break; since the last sight
+	float alert = 0;                             // just hurt: looks all around
+	float health = 0;
+	float sense_timer = 0, noise_timer = 0, noise_yaw = 0, noise_pitch = 0;
+	float strafe = 0, strafe_timer = 0, weapon_timer = 0, pursue_timer = 0;
+	int want_weapon = -1;                        // slot asked for
+	std::vector<double> item_back;               // per g_items: when this bot expects it there again
+	int item = -1;                               // the item the route leads to
+	unsigned items = 0, hits = 0;
 };
 
 HMODULE g_server;
@@ -102,6 +119,22 @@ struct Prop {
 	void *object;
 };
 std::vector<Prop> g_props;
+struct ItemKind {
+	const char *cls;
+	enum { Health, Armor, Weapon, Power } kind;
+	int id;       // weapon slot
+	float value;  // points, or how much it is wanted
+	float respawn;
+};
+struct Item {
+	const ItemKind *kind;
+	Vec at;
+	void *object;
+	uint32_t node;
+};
+std::vector<Item> g_items;           // of the world file
+std::vector<bool> g_harmful_nodes;
+float g_lowest;                      // under every node
 int g_wanted;            // bots to add to the running world
 bool g_remove;           // the running world takes no bots
 DWORD g_world_at;
@@ -218,6 +251,8 @@ void update_solids()
 		auto get_name = sb_de<const char *(__cdecl *)(void *)>(kGetObjectName);
 		for (Prop &p : g_props)
 			p.object = nullptr;
+		for (Item &i : g_items)
+			i.object = nullptr;
 		g_door_closed.assign(nav.doors.size(), false);
 		for (void *o = next(nullptr); o; o = next(o)) {
 			Vec at;
@@ -225,6 +260,9 @@ void update_solids()
 			for (Prop &p : g_props)
 				if (fabsf(p.at.x - at.x) < 1 && fabsf(p.at.z - at.z) < 1 && fabsf(p.at.y - at.y) < 100)
 					p.object = o;
+			for (Item &i : g_items) // they drop to the floor
+				if (fabsf(i.at.x - at.x) < 1 && fabsf(i.at.z - at.z) < 1 && fabsf(i.at.y - at.y) < 100)
+					i.object = o;
 			const char *name = get_name(o);
 			if (!name || !*name)
 				continue;
@@ -232,11 +270,11 @@ void update_solids()
 				if (nav.lifts[i].name == name)
 					g_lift_objects[i] = o;
 			for (size_t i = 0; i < nav.breakables.size(); ++i)
-				if (nav.breakables[i].name == name)
+				if (nav.breakables[i].name == name && length(at - vec(nav.breakables[i].center)) < 4) // names repeat
 					g_solids.broken[i] = false;
 			for (size_t i = 0; i < nav.doors.size(); ++i)
-				if (!nav.doors[i].locked.empty() && nav.doors[i].name == name)
-					g_door_closed[i] = length(at - vec(nav.doors[i].center)) < 4;
+				if (!nav.doors[i].locked.empty() && nav.doors[i].name == name && length(at - vec(nav.doors[i].center)) < 4)
+					g_door_closed[i] = true;
 		}
 		std::vector<shogo::Box> boxes;
 		for (Prop &p : g_props)
@@ -298,33 +336,154 @@ bool clear_line(Vec from, Vec to)
 	return !sweep(from, to, {1, 1, 1}, hit);
 }
 
-// --- the bot ------------------------------------------------------------------------------------------------
-
-// The closest other living player in sight (bots and humans).
-void *closest_enemy(const Bot &b, Vec &at)
+// Calls fn(player, position) for every other living player.
+template <class Fn> void for_players(const Bot &b, Fn fn)
 {
 	void *mgr = sb_server_mgr();
-	void *best = nullptr;
-	float best_d = 5000;
 	void *end = static_cast<uint8_t *>(mgr) + 0x2f8;
 	for (void *n = field<void *>(mgr, 0x2fc); n != end; n = field<void *>(n, 4)) {
 		void *c = field<void *>(n, 8);
 		if (c == b.client || field<int>(c, kClientState) != 3)
 			continue;
 		void *p = sb_de<void *(__cdecl *)(void *)>(kGetClientUserData)(c);
-		if (!p || field<int>(p, kPlayerState) != kAlive)
+		if (p && field<int>(p, kPlayerState) == kAlive)
+			fn(p, object_pos(p));
+	}
+}
+
+// --- weapons and items --------------------------------------------------------------------------------------
+
+const BotSkill &skill_of(const Bot &b) { return bot_settings().skills[b.skill - 1]; }
+
+// The weapon object in `slot` if the player owns it.
+void *owned_weapon(const Bot &b, int slot)
+{
+	void *w = field<void *>(b.player, kWeapons + 4 * slot);
+	return w && field<uint8_t>(w, kWeaponOwned) ? w : nullptr;
+}
+
+const BotWeapon *held_weapon(const Bot &b)
+{
+	void *w = current_weapon(b.player);
+	return w && field<int>(w, kWeaponAmmo) > 0 ? bot_weapon(field<int>(b.player, kWeapon)) : nullptr;
+}
+
+void choose_weapon(Bot &b, float distance, bool splash = true)
+{
+	const int held = field<int>(b.player, kWeapon);
+	const BotWeapon *best = nullptr;
+	float best_score = 0;
+	for (int slot = 13; slot < kWeaponCount; ++slot) {
+		const BotWeapon *w = bot_weapon(slot);
+		void *o = w ? owned_weapon(b, slot) : nullptr;
+		if (!o || field<int>(o, kWeaponAmmo) < 1 || (!splash && (w->splash || w->melee)))
 			continue;
-		Vec q = object_pos(p);
-		float d = length(q - b.pos);
-		Vec eye = {0, kEyeHeight, 0};
-		if (d < best_d && clear_line(b.pos + eye, q + eye)) {
-			best_d = d;
-			best = p;
-			at = q;
+		if (w->splash && slot != held && distance < 1.6f * w->near_)
+			continue; // too close by the time it is ready
+		const float s = bot_weapon_score(*w, distance) * (slot == held ? 1.25f : 1); // a change costs time
+		if (s > best_score) {
+			best_score = s;
+			best = w;
 		}
+	}
+	if (!best || best->id == held)
+		return;
+	send_byte(b, kWeaponChange, best->id);
+	b.next_shot = fmaxf(b.next_shot, b.alive_for + best->select);
+	sb_log("bots: '%s' takes the %s at %.0f units, slot now %d", b.name, best->name, distance, field<int>(b.player, kWeapon));
+}
+
+// One shot where the bot looks. The server checks only the owner, the weapon in hand and the ammo: the pace, the
+// clip's reload and the time of a weapon change are the client's business, so they are kept here.
+void fire(Bot &b)
+{
+	const BotWeapon *w = held_weapon(b);
+	if (!w || b.alive_for < b.next_shot)
+		return;
+	void *o = current_weapon(b.player);
+	const int ammo = field<int>(o, kWeaponAmmo), clip = field<int>(o, kWeaponClip);
+	const float cp = cosf(b.pitch);
+	auto left_in = [&] { // what the enemy can still take; it may have left the game since it was last seen
+		float v = 0;
+		for_players(b, [&](void *p, Vec) { v = p == b.enemy ? field<float>(p, kHealth) + field<float>(p, kArmor) : v; });
+		return v;
+	};
+	const float health = left_in();
+	send_fire(b, object_pos(b.player) + Vec{0, kEyeHeight, 0}, {sinf(b.yaw) * cp, -sinf(b.pitch), cosf(b.yaw) * cp}, w->id);
+	const int left = field<int>(o, kWeaponClip);
+	b.next_shot = b.alive_for + w->refire + (left < 1 || left >= clip ? w->reload : 0); // the server refills an empty clip at once
+	b.hits += left_in() < health;
+	if (b.shots % 50 == 1 || w->splash)
+		sb_log("bots: '%s' fires the %s at %.0f units, ammo %d -> %d, clip %d -> %d", b.name, w->name, length(b.enemy_pos - b.pos), ammo,
+		       field<int>(o, kWeaponAmmo), clip, left);
+}
+
+const ItemKind *item_kind(const std::string &cls)
+{
+	// Respawn times: the usual ones on the on-foot maps (weapons.md).
+	static const ItemKind kinds[] = {
+	    {"FirstAid_10", ItemKind::Health, 0, 10, 30},  {"FirstAid_15", ItemKind::Health, 0, 15, 30},
+	    {"FirstAid_25", ItemKind::Health, 0, 25, 30},  {"FirstAid_50", ItemKind::Health, 0, 50, 30},
+	    {"BodyArmor_50", ItemKind::Armor, 0, 50, 20},  {"BodyArmor_100", ItemKind::Armor, 0, 100, 20},
+	    {"BodyArmor_200", ItemKind::Armor, 0, 200, 20}, {"PistolsPowerup", ItemKind::Weapon, 13, 0, 30},
+	    {"ShotgunPowerup", ItemKind::Weapon, 14, 0, 30}, {"AssaultRiflePowerup", ItemKind::Weapon, 15, 0, 30},
+	    {"EnergyGrenadePowerup", ItemKind::Weapon, 16, 0, 30}, {"MachineGunPowerup", ItemKind::Weapon, 18, 0, 30},
+	    {"TOWPowerup", ItemKind::Weapon, 19, 0, 30},   {"UltraDamage", ItemKind::Power, 0, 1.2f, 120},
+	    {"UltraHealth", ItemKind::Power, 0, 1.2f, 300}, {"UltraShield", ItemKind::Power, 0, .6f, 300},
+	};
+	for (auto &k : kinds)
+		if (cls == k.cls)
+			return &k;
+	return nullptr;
+}
+
+bool item_there(const Item &i)
+{
+	return i.object && sb_de<uint32_t(__cdecl *)(void *)>(kGetObjectFlags)(i.object) & kVisible;
+}
+
+float item_value(const Bot &b, const ItemKind &k)
+{
+	const float health = field<float>(b.player, kHealth), max = field<float>(b.player, kMaxHealth);
+	const float armor = field<float>(b.player, kArmor), max_armor = field<float>(b.player, kMaxArmor);
+	switch (k.kind) {
+	case ItemKind::Health: return health < max ? 1.5f * (1 - health / max) + fminf(k.value, max - health) / 200 : 0;
+	case ItemKind::Armor: return fminf(k.value, max_armor - armor) / 150;
+	case ItemKind::Weapon: {
+		void *w = owned_weapon(b, k.id);
+		const BotWeapon *use = bot_weapon(k.id);
+		return !w || field<int>(w, kWeaponAmmo) < 1 ? use->preference * 1.2f : field<int>(w, kWeaponAmmo) < use->low ? .5f : 0;
+	}
+	default: return k.value;
+	}
+}
+
+// The item most wanted for its distance, or -1. A bot knows where a map's items lie, as a player does, and
+// notices a missing one when it sees the place.
+int wanted_item(Bot &b)
+{
+	b.item_back.resize(g_items.size());
+	const float eager = .3f + skill_of(b).awareness;
+	int best = -1;
+	float best_score = .12f;
+	for (size_t i = 0; i < g_items.size(); ++i) {
+		const Item &it = g_items[i];
+		if (it.node == UINT32_MAX || b.item_back[i] > g_time)
+			continue;
+		const float d = length(it.at - b.pos), score = item_value(b, *it.kind) * eager / (1 + d / 800);
+		if (score <= best_score)
+			continue;
+		if (!item_there(it) && d < 1000 && clear_line(b.pos + Vec{0, kEyeHeight, 0}, it.at + Vec{0, 20, 0})) {
+			b.item_back[i] = g_time + it.kind->respawn / 2;
+			continue;
+		}
+		best_score = score;
+		best = static_cast<int>(i);
 	}
 	return best;
 }
+
+// --- the bot ------------------------------------------------------------------------------------------------
 
 // Test only (SHOGOBOT_DUMP=1): where the running game has the world's movers.
 void dump_movers(const SbNav &nav)
@@ -380,6 +539,11 @@ void respawned(Bot &b)
 	b.lift = -1;
 	b.stuck_time = b.idle_time = 0;
 	b.next_shot = 1;
+	b.enemy = nullptr;
+	b.enemy_visible = false;
+	b.alert = 0;
+	b.item = -1;
+	b.health = field<float>(b.player, kHealth);
 	b.spot = 0;
 	b.heading = b.yaw = (uniform() * 2 - 1) * kPi;
 	send_byte(b, kWeaponChange, kDefaultWeapon);
@@ -418,7 +582,7 @@ bool test_spot(Bot &b, Vec &wish)
 	b.yaw = yaw + kPi;
 	b.yaw = remainderf(b.yaw, 2 * kPi);
 	if (b.alive_for > 5 * (b.spot + 1)) {
-		int to = b.spot++ % 2 ? kDefaultWeapon : 9;
+		int to = b.spot++ % 2 ? kDefaultWeapon : 22;
 		send_byte(b, kWeaponChange, static_cast<uint8_t>(to));
 		sb_log("bots: '%s' selects weapon %d, has %d", b.name, to, field<int>(b.player, kWeapon));
 	}
@@ -435,18 +599,58 @@ Vec towards(Vec from, Vec to, float full = 30)
 	return l < 2 ? Vec{} : d * (fmaxf(.35f, fminf(1, l / full)) / l); // less would not beat the ground's friction
 }
 
-// Calls fn(player, position) for every other living player.
-template <class Fn> void for_players(const Bot &b, Fn fn)
+// Every 0.1 s: the nearest player in view (the skill's vision range, 160 degrees unless already fought or just
+// hurt, a clear line from eye to eye), with its speed from successive positions.
+void sense(Bot &b)
 {
-	void *mgr = sb_server_mgr();
-	void *end = static_cast<uint8_t *>(mgr) + 0x2f8;
-	for (void *n = field<void *>(mgr, 0x2fc); n != end; n = field<void *>(n, 4)) {
-		void *c = field<void *>(n, 8);
-		if (c == b.client || field<int>(c, kClientState) != 3)
-			continue;
-		void *p = sb_de<void *(__cdecl *)(void *)>(kGetClientUserData)(c);
-		if (p && field<int>(p, kPlayerState) == kAlive)
-			fn(p, object_pos(p));
+	const BotSkill &sk = skill_of(b);
+	const float health = field<float>(b.player, kHealth);
+	if (health < b.health)
+		b.alert = 1.5f;
+	b.health = health;
+	b.alert -= kStep;
+	(b.enemy_visible ? b.enemy_seen : b.enemy_lost) += kStep;
+	b.sense_timer += kStep;
+	if (b.sense_timer < .1f)
+		return;
+	const float t = b.sense_timer;
+	b.sense_timer = 0;
+	static const bool no_fight = GetEnvironmentVariableW(L"SHOGOBOT_NOFIGHT", nullptr, 0) != 0; // test only
+	const Vec up = {0, kEyeHeight, 0};
+	void *best = nullptr;
+	Vec at;
+	float best_d = sk.vision;
+	bool enemy_alive = false;
+	for_players(b, [&](void *p, Vec q) {
+		enemy_alive |= p == b.enemy;
+		if (no_fight)
+			return;
+		const Vec d = q - b.pos;
+		float far_ = length(d);
+		if (p != b.enemy && b.alert <= 0 && fabsf(bot_angle(atan2f(d.x, d.z), b.yaw)) > 1.4f)
+			return;
+		if (p == b.enemy)
+			far_ *= .7f; // no hopping between two
+		if (far_ < best_d && clear_line(b.pos + up, q + up)) {
+			best_d = far_;
+			best = p;
+			at = q;
+		}
+	});
+	if (best) {
+		b.enemy_vel = best == b.enemy && b.enemy_visible ? (at - b.enemy_pos) * (1 / t) : Vec{};
+		if (best != b.enemy || !b.enemy_visible)
+			b.enemy_seen = best == b.enemy && b.enemy_lost < 1 ? sk.reaction / 2 : 0; // it only ducked away
+		if (!b.enemy_visible || b.item < 0)
+			b.pursue_timer = 0;
+		b.enemy = best;
+		b.enemy_pos = at;
+		b.enemy_visible = true;
+		b.enemy_lost = 0;
+	} else if (b.enemy) {
+		b.enemy_visible = false;
+		if (!enemy_alive || b.enemy_lost > 2 + 6 * sk.awareness)
+			b.enemy = nullptr;
 	}
 }
 
@@ -477,9 +681,9 @@ uint32_t start_node(const Bot &b)
 	return best != UINT32_MAX ? best : close.empty() ? UINT32_MAX : close[0];
 }
 
-// A route to a random node at least 300 units away. `next` then starts at the start node itself when the
+// A route to `goal`, or else to air, an item, a door's switch or a random node 300 units away. `next` then starts at the start node itself when the
 // bot is not on it.
-bool plan(Bot &b)
+bool plan(Bot &b, uint32_t goal = UINT32_MAX)
 {
 	b.path.clear();
 	b.next = 0;
@@ -505,7 +709,13 @@ bool plan(Bot &b)
 		b.climbing = b.rode = false;
 		return true;
 	};
-	b.errand = -1;
+	b.errand = b.item = -1;
+	if (goal != UINT32_MAX && !b.surfacing) {
+		if (g_nav->graph.route(from, goal, b.path, &blocked) && b.path.size() > 1)
+			return ready();
+		b.path.clear();
+		return false;
+	}
 	if (b.surfacing) {
 		uint32_t dry = shogo::nearest_dry(*g_nav, from, blocked);
 		if (dry != UINT32_MAX && g_nav->graph.route(from, dry, b.path, &blocked) && b.path.size() > 1) {
@@ -514,6 +724,18 @@ bool plan(Bot &b)
 			       b.pos.z, b.under, b.path.size(), at.x, at.y, at.z);
 			return ready();
 		}
+	}
+	for (int attempt = 0; attempt < 3; ++attempt) {
+		const int i = wanted_item(b);
+		if (i < 0)
+			break;
+		if (g_items[i].node == from || (g_nav->graph.route(from, g_items[i].node, b.path, &blocked) && b.path.size() > 1)) {
+			if (g_items[i].node == from)
+				b.path = {from};
+			b.item = i;
+			return ready();
+		}
+		b.item_back[i] = g_time + 30; // no way there for now
 	}
 	for (size_t i = 0; i < g_door_closed.size(); ++i) // now and then, open a door that has a switch
 		if (g_door_closed[i] && g_nav->doors[i].switch_node != UINT32_MAX && uniform() < .2f &&
@@ -716,6 +938,19 @@ Control roam(Bot &b, shogo::Medium in)
 				b.errand = -1;
 				g_solids_checked = 0;
 			}
+			if (b.item >= 0) {
+				const Item &it = g_items[b.item];
+				b.edge_time += kStep;
+				if (item_there(it) && b.edge_time < 1.5f) {
+					Control c;
+					c.wish = towards(b.pos, it.at, 1);
+					return c;
+				}
+				// Gone: taken by this bot, or by another before it came.
+				b.item_back[b.item] = g_time + (item_there(it) ? 20 : it.kind->respawn);
+				b.items += !item_there(it) && flat_distance(b.pos, it.at) < 50;
+				b.item = -1;
+			}
 			b.goals++;
 			b.next = 0;
 		}
@@ -850,6 +1085,103 @@ bool breakable_target(const Bot &b, Vec &at)
 	return best < 300;
 }
 
+// Turns the view toward `at` with the skill's speed and error. Returns whether it has settled there: the error
+// is included, as a gate on the true target would keep only the shots whose error happens to be small.
+bool aim(Bot &b, Vec at, float tolerance)
+{
+	const BotSkill &sk = skill_of(b);
+	b.noise_timer -= kStep;
+	if (b.noise_timer <= 0) {
+		b.noise_timer = .25f;
+		b.noise_yaw = sk.aim_error * (uniform() * 2 - 1);
+		b.noise_pitch = sk.aim_error * .5f * (uniform() * 2 - 1);
+	}
+	const Vec d = at - (b.pos + Vec{0, kEyeHeight, 0});
+	const float yaw = atan2f(d.x, d.z) + b.noise_yaw, pitch = -atan2f(d.y, hypotf(d.x, d.z)) + b.noise_pitch;
+	b.yaw = bot_turn(b.yaw, yaw, sk.turn_rate * kStep);
+	b.pitch = bot_turn(b.pitch, pitch, sk.turn_rate * kStep);
+	return fabsf(bot_angle(yaw, b.yaw)) < tolerance && fabsf(bot_angle(pitch, b.pitch)) < tolerance;
+}
+
+void look_along(Bot &b, Vec wish)
+{
+	const float rate = fmaxf(4, skill_of(b).turn_rate) * kStep;
+	if (hypotf(wish.x, wish.z) > .1f)
+		b.yaw = bot_turn(b.yaw, atan2f(wish.x, wish.z), rate);
+	b.pitch = bot_turn(b.pitch, 0, rate);
+}
+
+// Along the graph to where the enemy is, or was last seen.
+Control pursue(Bot &b, shogo::Medium in)
+{
+	b.pursue_timer -= kStep;
+	if (b.pursue_timer <= 0 || !b.next || b.next >= b.path.size()) {
+		const uint32_t node = g_nav->graph.nearest(dv(b.enemy_pos));
+		const bool there = node == UINT32_MAX || flat_distance(b.enemy_pos, b.pos) < 60;
+		if (!b.enemy_visible && there) {
+			b.enemy = nullptr; // nobody here any more
+			b.next = 0;
+		} else if (!b.path.empty() && b.next && b.path.back() == node) {
+			b.pursue_timer = 1;
+		} else if (b.pursue_timer <= 0 && !there) {
+			b.pursue_timer = 1;
+			if (!plan(b, node))
+				b.enemy = b.enemy_visible ? b.enemy : nullptr;
+		}
+	}
+	return roam(b, in);
+}
+
+// Whether a fighting body may step there: graph ground that is neither harmful nor under water.
+bool safe_step(const Bot &b, Vec dir)
+{
+	const Vec to = b.pos + dir * 60;
+	std::vector<uint32_t> close;
+	g_nav->graph.near(dv(to), close);
+	for (uint32_t n : close) {
+		const Vec q = vec(g_nav->graph.nodes()[n].position);
+		if (flat_distance(q, to) < 45 && fabsf(q.y - b.pos.y) < 50)
+			return !g_harmful_nodes[n] && !g_nav->wet[n];
+	}
+	return false;
+}
+
+// Movement with the enemy in sight: into the weapon's distance band, sideways by agility.
+Control skirmish(Bot &b, const BotWeapon *w, shogo::Medium in)
+{
+	const BotSkill &sk = skill_of(b);
+	const auto *e = current_edge(b);
+	const float flat = flat_distance(b.enemy_pos, b.pos);
+	if ((e && e->kind != NavigationLink::Walk) || in != shogo::Medium::Air || !b.on_ground || b.item >= 0)
+		return roam(b, in); // finish the jump, lift, ladder, or the way to an item
+	if (!w || bot_weapon_score(*w, flat) <= 0 || flat > w->far_ * .8f || fabsf(b.enemy_pos.y - b.pos.y) > 150)
+		return pursue(b, in);
+	b.next = 0;
+	b.strafe_timer -= kStep;
+	Control c;
+	if (b.strafe_timer <= 0) {
+		b.strafe_timer = .5f + uniform();
+		b.strafe = uniform() < sk.agility ? (uniform() < .5f ? 1.0f : -1.0f) : 0.0f;
+		c.jump = uniform() < sk.agility * .15f;
+	}
+	const Vec ahead = (b.enemy_pos - b.pos) * (1 / fmaxf(flat, 1)), side = {ahead.z, 0, -ahead.x};
+	const float forward = w->melee ? (flat > w->far_ * .6f ? 1.0f : 0.0f) : flat < w->near_ ? -1.0f : 0.0f;
+	for (float s : {b.strafe, -b.strafe, 0.0f}) {
+		Vec d = {ahead.x * forward + side.x * s, 0, ahead.z * forward + side.z * s};
+		const float l = hypotf(d.x, d.z);
+		if (l < .1f)
+			break;
+		d = d * (1 / l);
+		if (safe_step(b, d)) {
+			b.strafe = s;
+			c.wish = give_way(b, d);
+			return c;
+		}
+	}
+	c.jump = false;
+	return c;
+}
+
 void step(Bot &b)
 {
 	Vec half = object_dims(b.player);
@@ -879,8 +1211,7 @@ void step(Bot &b)
 	}
 	b.alive_for += kStep;
 	b.fire_held -= kStep;
-	Vec target;
-	void *enemy = closest_enemy(b, target);
+	sense(b);
 	auto in = medium(b);
 	if (auto *e = current_edge(b); e && e->kind == NavigationLink::Ladder) {
 		// The volume often starts right behind the rungs: a body against them is on the ladder.
@@ -896,22 +1227,37 @@ void step(Bot &b)
 		b.next = 0;
 	}
 	Control c;
-	b.pitch = 0;
-	const float before = b.yaw;
+	Vec target;
+	bool shoot = false;
+	const BotWeapon *w = held_weapon(b);
 	if (test_spot(b, c.wish)) {
-		enemy = nullptr;
+		b.enemy = nullptr;
+	} else if (b.enemy && b.enemy_visible) {
+		const float flat = flat_distance(b.enemy_pos, b.pos), away = length(b.enemy_pos - b.pos);
+		b.weapon_timer -= kStep;
+		if (b.weapon_timer <= 0) {
+			b.weapon_timer = .5f;
+			choose_weapon(b, away);
+		}
+		c = skirmish(b, w, in);
+		target = b.enemy_pos;
+		if (w && w->speed > 0) // lead a slow shot
+			target = target + Vec{b.enemy_vel.x, b.enemy_vel.y * .5f, b.enemy_vel.z} * (away / w->speed);
+		target.y += w && w->splash ? -b.half.y * .6f : 10;
+		if (w && w->arcs) {
+			const float t = away / w->speed;
+			target.y += gravity() * t * t / 2;
+		}
+		const float body = atan2f(b.half.x * .9f, fmaxf(flat, 1));
+		shoot = aim(b, target, body + skill_of(b).fire_cone) && b.enemy_seen >= skill_of(b).reaction && w && bot_weapon_score(*w, away) > 0;
 	} else {
-		b.yaw = before;
-		c = roam(b, in);
-		if (hypotf(c.wish.x, c.wish.z) > .1f)
-			b.yaw = atan2f(c.wish.x, c.wish.z);
-	}
-	bool shoot_brush = !enemy && b.idle_time > 0 && breakable_target(b, target);
-	Vec eye = b.pos + Vec{0, kEyeHeight, 0};
-	if (enemy || shoot_brush) {
-		Vec d = target - eye;
-		b.yaw = atan2f(d.x, d.z);
-		b.pitch = -atan2f(d.y, hypotf(d.x, d.z));
+		c = b.enemy ? pursue(b, in) : roam(b, in);
+		if (b.idle_time > 0 && breakable_target(b, target)) {
+			shoot = aim(b, target, .2f);
+			if (!w || w->splash || w->melee)
+				choose_weapon(b, 100, false);
+		} else
+			look_along(b, c.wish);
 	}
 	shogo::Body body{dv(b.pos), dv(b.vel), dv(b.half), b.on_ground, b.lift};
 	shogo::move_body(body, g_solids, dv(c.wish), c.jump, in, c.careful, kStep, gravity());
@@ -931,7 +1277,8 @@ void step(Bot &b)
 		return;
 	// Squeezed into the world (a crowded spawn): nothing a client sends gets it out.
 	b.wedged = !b.on_ground && in == shogo::Medium::Air && length(object_pos(b.player) - live) < .5f ? b.wedged + kStep : 0;
-	if (b.wedged > 1.5f) {
+	const bool fell = b.alive_for < 5 && b.pos.y < g_lowest; // pushed into the world as it spawned, then through it
+	if (b.wedged > 1.5f || fell) {
 		const auto &nodes = g_nav->graph.nodes();
 		b.wedged = 0;
 		if (uint32_t here = g_nav->graph.nearest(dv(b.pos)); here != UINT32_MAX)
@@ -940,8 +1287,8 @@ void step(Bot &b)
 		float best = 1e9f;
 		for (uint32_t i = 0; i < nodes.size(); ++i) {
 			float d = length(vec(nodes[i].position) - b.pos);
-			auto w = g_wedges.find(i);
-			if (d < best && (w == g_wedges.end() || w->second < 2)) {
+			auto bad = g_wedges.find(i);
+			if (d < best && (bad == g_wedges.end() || bad->second < 2)) {
 				best = d;
 				n = i;
 			}
@@ -968,18 +1315,11 @@ void step(Bot &b)
 	b.report += kStep;
 	if (b.report >= 10) {
 		b.report = 0;
-		sb_log("bots: '%s' pos (%.0f %.0f %.0f), goals %u, replans %u, stuck %u, rides %u, climbs %u", b.name, b.pos.x, b.pos.y,
-		       b.pos.z, b.goals, b.replans, b.stucks, b.rides, b.climbs);
+		sb_log("bots: '%s' pos (%.0f %.0f %.0f), goals %u, replans %u, stuck %u, rides %u, climbs %u; skill %u, frags %d, shots %u, hits %u, items %u",
+		       b.name, b.pos.x, b.pos.y, b.pos.z, b.goals, b.replans, b.stucks, b.rides, b.climbs, b.skill, b.frags, b.shots, b.hits, b.items);
 	}
-	void *w = current_weapon(b.player);
-	static const bool no_fight = GetEnvironmentVariableW(L"SHOGOBOT_NOFIGHT", nullptr, 0) != 0; // test only
-	if (((enemy && !no_fight) || shoot_brush) && w && b.alive_for > b.next_shot) {
-		b.next_shot = b.alive_for + 0.5f;
-		Vec at = object_pos(b.player);
-		eye = at + Vec{0, kEyeHeight, 0};
-		Vec dir = target - eye;
-		send_fire(b, eye, dir * (1 / length(dir)), static_cast<uint8_t>(field<int>(w, kWeaponId)));
-	}
+	if (shoot)
+		fire(b);
 }
 
 void update_bot(Bot &b, float dt)
@@ -1014,8 +1354,9 @@ void update_bot(Bot &b, float dt)
 			respawned(b);
 	}
 	if (field<int>(b.player, kFrags) != b.frags) {
-		b.frags = field<int>(b.player, kFrags);
-		sb_log("bots: '%s' has %d frags", b.name, b.frags);
+		const int had = std::exchange(b.frags, field<int>(b.player, kFrags));
+		const BotWeapon *w = bot_weapon(field<int>(b.player, kWeapon));
+		sb_log("bots: '%s' has %d frags (%+d with %s)", b.name, b.frags, b.frags - had, w ? w->name : "nothing");
 	}
 	if (ps == kDead) {
 		// The dead body keeps the last velocity a client sent, and it would hurt the player at the respawn.
@@ -1064,6 +1405,7 @@ bool add_bot()
 	field<uint32_t>(b.client, kFlags) |= kGotHello | kLocal;
 	strcpy_s(b.name, kNames[slot]);
 	b.color = static_cast<uint8_t>(1 + slot % 8);
+	b.skill = bot_settings().skill[slot % bot_settings().skill.size()];
 	g_bots.push_back(b);
 	sb_log("bots: '%s' added as client %p, %u clients", b.name, b.client, field<uint32_t>(mgr, 0x2f4));
 	return true;
@@ -1117,8 +1459,7 @@ void sb_bots_world_started(const char *world)
 	if (!g_server)
 		return;
 	bool ok = sb_world_on_foot(world);
-	char n[16];
-	g_wanted = ok && GetEnvironmentVariableA("SHOGOBOT_BOTS", n, sizeof n) ? atoi(n) : 0;
+	g_wanted = ok ? static_cast<int>(bot_settings().bots) : 0;
 	g_remove = !ok;
 	g_world_at = GetTickCount();
 	for (Bot &b : g_bots) { // they re-enter like any client
@@ -1169,9 +1510,39 @@ void sb_bots_update(float dt)
 			for (auto &o : nav->world.objects)
 				if ((o.class_name == "Prop" || o.class_name == "GlassProp") && o.number("Solid"))
 					g_props.push_back({vec(o.pos), nullptr});
+		g_items.clear();
+		g_harmful_nodes.clear();
+		if (nav) {
+			g_harmful_nodes.resize(nav->graph.nodes().size());
+			g_lowest = 1e9f;
+			for (auto &n : nav->graph.nodes())
+				g_lowest = fminf(g_lowest, n.position.y - 150);
+			for (uint32_t e : nav->harmful)
+				g_harmful_nodes[nav->graph.edges()[e].to] = true;
+			for (auto &o : nav->world.objects)
+				if (const ItemKind *k = item_kind(o.class_name)) {
+					// The nearest node on the item's floor.
+					uint32_t n = UINT32_MAX;
+					float best = 80;
+					for (uint32_t i = 0; i < nav->graph.nodes().size(); ++i) {
+						const Vec q = vec(nav->graph.nodes()[i].position);
+						const float d = flat_distance(q, vec(o.pos));
+						if (d < best && fabsf(q.y - o.pos.y) < 70 && !g_harmful_nodes[i]) {
+							best = d;
+							n = i;
+						}
+					}
+					g_items.push_back({k, vec(o.pos), nullptr, n});
+				}
+			sb_log("bots: %zu items, %zu out of reach", g_items.size(),
+			       static_cast<size_t>(std::count_if(g_items.begin(), g_items.end(), [](const Item &i) { return i.node == UINT32_MAX; })));
+		}
 		for (Bot &b : g_bots) {
 			b.next = 0;
 			b.failed.clear();
+			b.enemy = nullptr;
+			b.item = -1;
+			b.item_back.clear();
 		}
 	}
 	if (g_nav)

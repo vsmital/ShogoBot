@@ -6,6 +6,7 @@ param(
     [string[]]$Map = @('OF_NIGHT'), # several maps rotate at -EndFrags
     [int]$EndFrags = 25,
     [int]$Bots = 0,
+    [string]$Skill = '3', # or a list taken in turn: 1,5
     [int]$Seconds = 25
 )
 $root = Split-Path -Parent $PSScriptRoot
@@ -34,7 +35,7 @@ $(($Map | ForEach-Object { $i = 0 } { "`"Level$i`" `"Worlds\Multi\$_`""; $i++ })
 "@ | Out-File $cfg -Encoding ascii
 $log = Join-Path $env:LOCALAPPDATA 'shogobot\shogobot.log'
 if (Test-Path $log) { Remove-Item $log }
-$l = Start-Process -FilePath (Join-Path $root 'build\shogobot-launch.exe') -ArgumentList @('--dedicated', '--bots', $Bots, '-config', $cfg, '-go') -PassThru
+$l = Start-Process -FilePath (Join-Path $root 'build\shogobot-launch.exe') -ArgumentList @('--dedicated', '--bots', $Bots, '--skill', $Skill, '-config', $cfg, '-go') -PassThru
 Start-Sleep -Seconds $Seconds
 foreach ($k in @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($l.Id) and Name='ShogoSrv.exe'")) {
     $p = Get-Process -Id $k.ProcessId

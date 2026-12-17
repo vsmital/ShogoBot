@@ -8,7 +8,7 @@ On-foot multiplayer maps only. Only the user accepts a milestone. A lot is done 
 | M1 | Loader: launcher, injection, build check, shell hook, log | Dedicated server done; in-game host and unknown-build refusal not run ([report](implementation/reports/m0_m1_start.md)) |
 | M2 | Puppet bot: a real player driven by our code, seen by other clients | Done, awaiting acceptance ([report](implementation/reports/m2_puppet.md)); a human fragging a bot not seen yet |
 | M3 | Navigation on the 12 maps | Bots roam all 12 maps; the 5-minute check with no bot stuck is not run ([report](implementation/reports/m3_navigation.md)) |
-| M4 | Deathmatch brain: sight, aim, fire, weapons, items, respawn, skill | Open |
+| M4 | Deathmatch brain: sight, aim, fire, weapons, items, respawn, skill | Done, awaiting acceptance ([report](implementation/reports/m4_brain.md)); no match against a human yet |
 | M5 | Team modes, if the game has any on foot | Open |
 | M6 | In-game host, options, packaging, release | Open |
 
@@ -32,8 +32,11 @@ On-foot multiplayer maps only. Only the user accepts a milestone. A lot is done 
 
 | Lot | Scope | Check |
 |---|---|---|
-| N3 | Wedge spots on NIGHT and SEC1; 5-minute runs | 4 bots, each map 5 minutes, no bot stuck over 10 s |
+| N3 | 5-minute runs | 4 bots, each map 5 minutes, no bot stuck over 10 s |
 
-## M4 deathmatch brain
+## M4 deathmatch brain, remaining
 
-Port kpcbot's `brain.cpp` and rebind it to Shogo's weapons and pickups. Check: a 5-minute match with frags on every bot, items taken, skill 1 and 5 measurably different.
+| Lot | Scope | Check |
+|---|---|---|
+| B1 | Skill levels against people | A human plays levels 1, 3 and 5; the table is adjusted to what they report |
+| B2 | Splash weapons | TOW and grenades get more than 1 kill in 100 |

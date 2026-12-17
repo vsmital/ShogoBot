@@ -50,7 +50,8 @@ The shell's callback handlers are in [interface.md](interface.md).
 | `CPlayerObj` | +0x8 | engine object | confirmed |
 | | +0xa8 / +0xac / +0xb0 / +0xb4 | swim 175, run 500, walk 250, jump 550 (on foot) | run confirmed, rest candidate |
 | | +0x130 / +0x13c | current weapon slot (-1 none) / weapons, 23 pointers | confirmed |
-| | +0x1dc / +0x1e4 | health / armour | health confirmed |
+| | +0x1d8 / +0x1dc | maximum health / health | confirmed |
+| | +0x1e0 / +0x1e4 | maximum armour / armour | candidate |
 | | +0x370 | speed scale (the server's `RunSpeed`, 1.3) | confirmed |
 | | +0x3c0 | position tolerance, 450 | confirmed |
 | | +0x404 | position stamp (byte) | confirmed |
@@ -59,5 +60,6 @@ The shell's callback handlers are in [interface.md](interface.md).
 | | +0x4f8 / +0x508 | client / name (32) | candidate |
 | | +0x52c | frags | confirmed |
 | Weapon | +0x6c / +0x90 | owned (byte) / weapon id | confirmed |
+| | +0x70 / +0x74 | ammo, with the clip / rounds in the clip | confirmed |
 
-On-foot body: half size 22 x 45.1 x 22 (`GetObjectDims`; a new object has none before its first update), eye about 31.7 above the position, gravity 2000. Spawned weapon slots: 0, 9-13, 22; 13 = pistols (Colt 45), 14 = shotgun, 9 = a baton.
+On-foot body: half size 22 x 45.1 x 22 (`GetObjectDims`; a new object has none before its first update), eye about 31.7 above the position, gravity 2000. Spawned weapon slots: 0, 9-13, 22; 13 = pistols (Colt 45), 14 = shotgun, 22 = tanto, 9-12 = mech melee ([weapons.md](weapons.md)).

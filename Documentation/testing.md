@@ -21,7 +21,8 @@ Runtime tests run the real game through `build\shogobot-launch.exe`, usually by 
 | Variable | Effect |
 |---|---|
 | `SHOGOBOT_BOTS` | Number of bots (set by the launcher's `--bots N`) |
-| `SHOGOBOT_NOFIGHT` | Bots do not shoot |
+| `SHOGOBOT_SKILL` | Skill 1 to 5, or a list taken in turn: `1,5` (launcher: `--skill`; `run-dedicated.ps1 -Skill`) |
+| `SHOGOBOT_NOFIGHT` | Bots do not see players: they only walk and collect |
 | `SHOGOBOT_TESTSPOT` | The first bot stays in front of the first human, facing it, and changes its weapon every 5 s |
 | `SHOGOBOT_MSGTRACE` | Log every client message and the values the game reads from it |
 | `SHOGOBOT_DUMP` | Log a joining client's data block and engine record (hex), movers and solid props |
