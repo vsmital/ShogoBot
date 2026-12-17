@@ -13,3 +13,4 @@ Shogo 2.2, LithTech 1. `confirmed` = seen in a run or used by working code; `can
 | Player movement, liquids, ladders, fall damage | [movement.md](movement.md) |
 | Doors, lifts, triggers | [movers.md](movers.md) |
 | Weapons, ammo, pickups | [weapons.md](weapons.md) |
+| Game types (no team modes) | [gametypes.md](gametypes.md) |

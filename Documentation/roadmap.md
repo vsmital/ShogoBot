@@ -9,7 +9,7 @@ On-foot multiplayer maps only. Only the user accepts a milestone. A lot is done 
 | M2 | Puppet bot: a real player driven by our code, seen by other clients | Done, awaiting acceptance ([report](implementation/reports/m2_puppet.md)); a human fragging a bot not seen yet |
 | M3 | Navigation on the 12 maps | Bots roam all 12 maps; the 5-minute check with no bot stuck is not run ([report](implementation/reports/m3_navigation.md)) |
 | M4 | Deathmatch brain: sight, aim, fire, weapons, items, respawn, skill | Done, awaiting acceptance ([report](implementation/reports/m4_brain.md)); no match against a human yet |
-| M5 | Team modes, if the game has any on foot | Open |
+| M5 | Team modes, if the game has any on foot | It has none ([evidence](engine/gametypes.md)); nothing to build |
 | M6 | In-game host, options, packaging, release | In-game host ([report](implementation/reports/m6_host.md)) and package ([report](implementation/reports/m6_package.md)) done, awaiting acceptance; release open |
 
 ## M1 loader, remaining
