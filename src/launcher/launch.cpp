@@ -1,9 +1,11 @@
-// shogobot-launch.exe [--dedicated | --client] [--game DIR] [--bots N] [--skill 1..5[,..]] [game arguments...]
+// shogobot-launch.exe [--dedicated | --client | --launcher] [--game DIR] [--bots N] [--skill 1..5[,..]] [game arguments...]
 //
 // The game folder: --game, else SHOGOBOT_GAME, else this program's folder if it holds Shogo.exe, else GOG's
-// registry entry. Default: starts Shogo.exe (the game's launcher) with shogobot.dll; the DLL follows it into
-// CLIENT.EXE, so the game keeps the command line Shogo.exe builds. The arguments reach the DLL as SHOGOBOT_ARGS.
-// --dedicated starts ShogoSrv.exe; --client starts Client.exe directly with the given arguments.
+// registry entry. Default: starts Client.exe at the game's multiplayer wizard (host or join), with the command line
+// Shogo.exe would build and the given arguments after it.
+// --dedicated starts ShogoSrv.exe; --client starts Client.exe with the given arguments only; --launcher starts
+// Shogo.exe, the game's own launcher, and the DLL follows it into Client.exe. Shogo.exe needs to run as administrator
+// (it writes to HKLM) and quits without a word otherwise.
 #include <windows.h>
 
 #include <stdarg.h>
@@ -67,6 +69,17 @@ static std::wstring registry_game()
 	return {};
 }
 
+// What Shogo.exe passes to Client.exe for a multiplayer game (binary.md), without its advanced options.
+static std::wstring play_arguments(const std::wstring &game)
+{
+	std::wstring args = L" -windowtitle Shogo -rez shogo.rez -rez sound.rez -rez Custom";
+	for (const wchar_t *patch : {L"ShogoP", L"ShogoP2", L"ShogoP3", L"ShogoP4", L"ShogoP5", L"ShogoP6", L"ShogoP7", L"ShogoP8",
+	                             L"ShogoP9", L"ShogoT", L"ShogoL"})
+		if (file_exists(game + L"\\" + patch + L".rez"))
+			args += std::wstring(L" -rez ") + patch + L".rez";
+	return args + L" +multiplayer 1";
+}
+
 int wmain(int argc, wchar_t **argv)
 {
 	wchar_t self[MAX_PATH];
@@ -74,7 +87,7 @@ int wmain(int argc, wchar_t **argv)
 		fail(L"GetModuleFileName failed");
 	std::wstring dll = dir_of(self) + L"\\shogobot.dll";
 
-	enum { SHOGO, DEDICATED, CLIENT } mode = SHOGO;
+	enum { PLAY, SHOGO, DEDICATED, CLIENT } mode = PLAY;
 	std::wstring game, args;
 	wchar_t env[MAX_PATH];
 	if (GetEnvironmentVariableW(L"SHOGOBOT_GAME", env, MAX_PATH) - 1 < MAX_PATH - 1)
@@ -87,6 +100,8 @@ int wmain(int argc, wchar_t **argv)
 			mode = DEDICATED;
 		else if (a == L"--client")
 			mode = CLIENT;
+		else if (a == L"--launcher")
+			mode = SHOGO;
 		else if (a == L"--game" && i + 1 < argc)
 			game = argv[++i];
 		else if (a == L"--bots" && i + 1 < argc)
@@ -102,9 +117,9 @@ int wmain(int argc, wchar_t **argv)
 		game = registry_game();
 	if (game.empty())
 		fail(L"game folder not found; pass --game DIR or set SHOGOBOT_GAME");
-	if (mode == SHOGO)
-		SetEnvironmentVariableW(L"SHOGOBOT_ARGS", args.c_str());
-	const wchar_t *exe_name = mode == DEDICATED ? L"ShogoSrv.exe" : mode == CLIENT ? L"Client.exe" : L"Shogo.exe";
+	if (mode == PLAY)
+		args = play_arguments(game) + args;
+	const wchar_t *exe_name = mode == DEDICATED ? L"ShogoSrv.exe" : mode == SHOGO ? L"Shogo.exe" : L"Client.exe";
 	std::wstring exe = game + L"\\" + exe_name;
 	if (!file_exists(exe))
 		fail(L"%ls not found; pass --game DIR or set SHOGOBOT_GAME", exe.c_str());

@@ -124,6 +124,7 @@ void __cdecl sb_delete_shell(void *shell)
 	sb_log("DeleteServerShell(%p) after %u ticks", shell, g_ticks);
 	if (shell == g_shell)
 		g_shell = nullptr;
+	sb_bots_game_over();
 	g_delete(shell);
 }
 

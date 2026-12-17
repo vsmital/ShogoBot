@@ -87,6 +87,7 @@ void attach(HMODULE self)
 		hook_lookups(host, "client.exe");
 		sb_net_attach(host, "client.exe");
 		sb_world_attach(host); // client.exe hosts with its own copy of the server code
+		sb_bots_attach(host);
 	} else if (!_wcsicmp(base, L"ShogoSrv.exe")) {
 		void *prev = sb_hook_import(host, "KERNEL32.dll", "LoadLibraryA", reinterpret_cast<void *>(sb_load_library_a));
 		sb_log("ShogoSrv.exe: LoadLibraryA import %s", prev ? "hooked" : "NOT FOUND");

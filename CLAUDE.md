@@ -12,7 +12,7 @@ Sister projects with the same working method: `D:\KissPsychoBot` (kpcbot, same e
 
 ## Approach (decided 2026-12-17)
 
-- `shogobot-launch.exe` starts `Shogo.exe` (in-game host) or `ShogoSrv.exe` (dedicated) suspended and injects `shogobot.dll`.
+- `shogobot-launch.exe` starts `Client.exe` (in-game host) or `ShogoSrv.exe` (dedicated) suspended and injects `shogobot.dll`.
 - The hook point is the engine/game boundary: the engine loads `object.lto` and calls `ObjectDLLSetup` and `GetServerShellFunctions`; we wrap entries of the server shell's callback table ([interface](Documentation/engine/interface.md)).
 - A bot is an engine client without a connection ([clients](Documentation/engine/clients.md)). Contracts: [loader](Documentation/contracts/loader_contracts.md), [bots](Documentation/contracts/bot_contracts.md). Plan: [roadmap](Documentation/roadmap.md).
 
@@ -20,7 +20,7 @@ Sister projects with the same working method: `D:\KissPsychoBot` (kpcbot, same e
 
 | Path | What |
 |---|---|
-| `tools/` | Analysis tools for 32-bit images (`vendor`, `peinfo`, `strings`, `xref`, `disasm`, `rtti`, `rez`, `ghidra`, `check-docs`, all `.py`; `pe.py` is the shared reader), `build.cmd`, `run-dedicated.ps1`, `run-pair.ps1`, `run-roam.ps1` |
+| `tools/` | Analysis tools for 32-bit images (`vendor`, `peinfo`, `strings`, `xref`, `disasm`, `rtti`, `rez`, `ghidra`, `check-docs`, all `.py`; `pe.py` is the shared reader), `build.cmd`, `run-dedicated.ps1`, `run-pair.ps1`, `run-host.ps1`, `run-roam.ps1` |
 | `vendor/` | Per-build snapshot (gitignored): `bin/`, `rez/`, `analysis/*.tsv`, `ghidra/` |
 | `out/` | Run outputs (gitignored): `out/runs/<time>-<scenario>/` |
 | `Documentation/` | `engine/` reverse-engineered facts, `contracts/` decisions, `implementation/reports/` dated results |
@@ -44,6 +44,7 @@ tools\build.cmd
 powershell -File tools\run-dedicated.ps1 -Name smoke -Map OF_NIGHT -Seconds 25 -Bots 4
 & tools\run-roam.ps1 -Seconds 110 -Maps NIGHT,SEC1        # walking only, one summary line per map
 powershell -File tools\run-pair.ps1 -Name see -Bots 4 -Seconds 40 -Shots 5   # plus a real client, from out\game
+powershell -File tools\run-host.ps1 -Name host -Seconds 60 -Shots 3            # a client hosting with bots, from out\game
 ```
 
 MSVC 14.44 x86 with CMake and Ninja. Ghidra 10.2.2 is in `D:/Programs/`. Test switches: [testing.md](Documentation/testing.md).

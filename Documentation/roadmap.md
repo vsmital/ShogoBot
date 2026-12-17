@@ -5,18 +5,18 @@ On-foot multiplayer maps only. Only the user accepts a milestone. A lot is done 
 | Milestone | Scope | State |
 |---|---|---|
 | M0 | Reconnaissance, repository, tools, docs | Done, awaiting acceptance ([report](implementation/reports/m0_m1_start.md)) |
-| M1 | Loader: launcher, injection, build check, shell hook, log | Dedicated server done; in-game host and unknown-build refusal not run ([report](implementation/reports/m0_m1_start.md)) |
+| M1 | Loader: launcher, injection, build check, shell hook, log | Dedicated server and in-game host done; unknown-build refusal not run ([report](implementation/reports/m0_m1_start.md)) |
 | M2 | Puppet bot: a real player driven by our code, seen by other clients | Done, awaiting acceptance ([report](implementation/reports/m2_puppet.md)); a human fragging a bot not seen yet |
 | M3 | Navigation on the 12 maps | Bots roam all 12 maps; the 5-minute check with no bot stuck is not run ([report](implementation/reports/m3_navigation.md)) |
 | M4 | Deathmatch brain: sight, aim, fire, weapons, items, respawn, skill | Done, awaiting acceptance ([report](implementation/reports/m4_brain.md)); no match against a human yet |
 | M5 | Team modes, if the game has any on foot | Open |
-| M6 | In-game host, options, packaging, release | Open |
+| M6 | In-game host, options, packaging, release | In-game host done, awaiting acceptance ([report](implementation/reports/m6_host.md)); rest open |
 
 ## M1 loader, remaining
 
 | Lot | Scope | Check |
 |---|---|---|
-| L1 | In-game host: `Shogo.exe` → `Client.exe` injection | Shell hook lines in our log while hosting an `OF_*` map |
+| L1 | `--launcher`: follow `Shogo.exe` into `Client.exe` (needs administrator rights) | Bots in a game started from `Shogo.exe`'s window |
 | L2 | Build refusal | A copy of `object.lto` with one byte changed stays unhooked |
 
 ## M2 puppet bot

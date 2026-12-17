@@ -13,4 +13,8 @@ GOG 2.2. Linker 5.10 (MSVC 5); no RTTI or PDB in the game modules.
 
 `object.lto`, `cshell.dll`, `cres.dll` and `sres.dll` exist only inside `SHOGO.REZ`; the engine extracts `object.lto` to `%TEMP%` and loads it from there.
 
-Launch chain: `start.exe` (GOG wrapper) → `Shogo.exe` → `CLIENT.EXE` by `CreateProcessA`, with the REZ list and `+multiplayer 0/1` on the command line. `ShogoSrv.exe` loads `server.dll` by `LoadLibraryA`. Install path in the registry: `HKLM\SOFTWARE\WOW6432Node\GOG.com\Games\1207658659`, value `path`.
+Launch chain: `start.exe` (GOG wrapper) → `Shogo.exe` → `CLIENT.EXE` by `CreateProcessA`, with the REZ list and `+multiplayer 0/1` on the command line. `Shogo.exe` opens `HKLM\SOFTWARE\Monolith Productions\Shogo` (32-bit view) first and quits without a message if it cannot, which is the case without administrator rights (`0x4b77`; observed with the stock game). `-GOMULTI` or `-GOGAME` skip its window.
+
+Command line it builds (`0x6160`): `-windowtitle Shogo -rez shogo.rez -rez sound.rez -rez Custom`, then `-rez` for each of `ShogoP.rez`, `ShogoP2` to `ShogoP9`, `ShogoT`, `ShogoL` that exists, `+multiplayer 0/1`, and its advanced options. `+multiplayer 1` opens the multiplayer wizard (`cshell.dll` `0x1f780`), filled from the `Net*` variables; `+NetHost 1` skips its first page, `+Connect` all of it.
+
+`ShogoSrv.exe` loads `server.dll` by `LoadLibraryA`. Install path in the registry: `HKLM\SOFTWARE\WOW6432Node\GOG.com\Games\1207658659`, value `path`.

@@ -7,8 +7,8 @@
 - **Refuse unknown builds** by SHA-256 of `object.lto` (shell) and of the server code (`server.dll`, `Client.exe`); anything else is logged and left alone.
 - **Bind fix**: the engine's bind to `255.255.255.255` (empty `BindIP`) becomes `INADDR_ANY`, as in kpcbot. Not shown to be needed for Shogo yet.
 - **Static CRT, C++20, MSVC x86**, CMake with Ninja.
+- **`Client.exe` is started directly** at the multiplayer wizard, with `Shogo.exe`'s command line (2026-12-17): `Shogo.exe` needs administrator rights, which we do not ask for. `--launcher` still goes through it.
 
 ## Open questions
 
-1. Does the injected `Client.exe` host work? (roadmap L1)
-2. Should other builds (retail 2.2, ShogoFRESH's modules) be supported?
+1. Should other builds (retail 2.2, ShogoFRESH's modules) be supported?

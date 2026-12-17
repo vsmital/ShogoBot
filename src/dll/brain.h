@@ -21,7 +21,7 @@ struct BotSkill {
 struct BotSettings {
 	std::array<BotSkill, 5> skills;
 	std::vector<unsigned> skill = {3};
-	unsigned bots = 0;
+	unsigned bots = 4;
 };
 const BotSettings &bot_settings(); // loaded once; a bad file keeps the defaults and is logged
 

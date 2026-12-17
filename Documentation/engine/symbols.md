@@ -9,7 +9,7 @@ Build shogo-43ccc209 ([binary.md](binary.md)). RVAs per module; add the load bas
 | `g_pServerDE` | `object.lto` | `0xd7750` | Argument stored by the setup exports | candidate |
 | Server shell vtable | `object.lto` | `0x8b1f0` | Written by the shell constructor | candidate |
 | `g_pServerMgr` | `server.dll` | `0x4e570` | Setter at `0x26d1a`; world name read through it in runs | confirmed |
-| `g_pServerMgr` | `Client.exe` | `0x8c6a8` | Setter at `0x532b0` | candidate (in our table, never run) |
+| `g_pServerMgr` | `Client.exe` | `0x8c6a8` | Setter at `0x532b0`; world name read through it in runs | confirmed |
 
 ## Functions
 
@@ -18,6 +18,8 @@ Build shogo-43ccc209 ([binary.md](binary.md)). RVAs per module; add the load bas
 | Server shell constructor | `object.lto` | `0x4bbd0` | Called by `CreateServerShell` on the new block | candidate |
 | `CreateClient(mgr, conn, isLocal)` cdecl | `server.dll` | `0x1b8b3` | Called by us with a null connection, as the engine does at `0x1fc0b` | confirmed |
 | `RemoveClient(mgr, client)` cdecl | `server.dll` | `0x1bfc2` | Called by us; client count back to 0 | confirmed |
+| `CreateClient` | `Client.exe` | `0x434f0` | Same code as `0x1b8b3`; called by us in a hosted game | confirmed |
+| `RemoveClient` | `Client.exe` | `0x440a0` | Same code as `0x1bfc2`; called by us, client count back to 1 | confirmed |
 | `PutClientInWorld` | `server.dll` | `0x1b266` | Calls the shell's enter callback | candidate |
 | `SetClientState` | `server.dll` | `0x1c188` | Writes client +0x2b0 | candidate |
 | `CanEnterWorld` | `server.dll` | `0x1c1df` | Tests flags and the file list | candidate |
@@ -32,7 +34,7 @@ The shell's callback handlers are in [interface.md](interface.md).
 
 | Structure | Offset | Field | Status |
 |---|---|---|---|
-| Server manager | +0x190 / +0x198 / +0x19c | no-world flag / flags / world | candidate |
+| Server manager | +0x190 / +0x198 / +0x19c | no-world flag / flags (2 = has a local client) / world | flag 2 confirmed, rest candidate |
 | | +0x1a4 | world file record; path at `[[record]]+0x16` | confirmed |
 | | +0x220 | network manager | candidate |
 | | +0x2f4 | client count | confirmed |

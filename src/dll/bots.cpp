@@ -17,9 +17,16 @@
 
 namespace
 {
-// server.dll 2.2 RVAs; the code in Client.exe is compiled differently and not mapped yet.
-constexpr uint32_t kCreateClient = 0x1b8b3; // cdecl (manager, connection, is_local)
-constexpr uint32_t kRemoveClient = 0x1bfc2; // cdecl (manager, client)
+// The server code: server.dll (ShogoSrv.exe), or its copy in Client.exe (a game hosted from the menu). Same records.
+struct ServerCode {
+	const char *module, *sha256;
+	uint32_t create_client; // RVA, cdecl (manager, connection, is_local)
+	uint32_t remove_client; // RVA, cdecl (manager, client)
+};
+constexpr ServerCode kServerCodes[] = {
+	{"server.dll", "e329a70272be94afea8771789be41f56a3295a785452e8f4611954f65353179f", 0x1b8b3, 0x1bfc2},
+	{"Client.exe", "91e04691dc604f23148ddc3c3ecd4b51d495cb0ee9a62e5ef1300a0ba11040e4", 0x434f0, 0x440a0},
+};
 // Engine client record (symbols.md)
 constexpr int kClientState = 0x2b0, kEnterAck = 0x2b4, kFlags = 0x2b8, kConnection = 0x2c0;
 constexpr uint32_t kGotHello = 0x100;
@@ -106,7 +113,9 @@ struct Bot {
 };
 
 HMODULE g_server;
+const ServerCode *g_code;
 std::vector<Bot> g_bots;
+std::unordered_set<void *> g_people_in; // clients that have entered the current world
 double g_time; // seconds of updates
 std::shared_ptr<const SbNav> g_nav;
 shogo::Solids g_solids;             // the live world: lifts where they are, broken brushes gone
@@ -1322,6 +1331,27 @@ void step(Bot &b)
 		fire(b);
 }
 
+// A person entering is told the names the players have then, and a bot gets its own only after entering: so bots
+// enter after the people. Nobody is waited for longer than 20 s.
+bool someone_loads()
+{
+	if (GetTickCount() - g_world_at > 20000)
+		return false;
+	void *mgr = sb_server_mgr();
+	void *end = static_cast<uint8_t *>(mgr) + 0x2f8;
+	for (void *n = field<void *>(mgr, 0x2fc); n != end; n = field<void *>(n, 4)) {
+		void *c = field<void *>(n, 8);
+		if (!field<void *>(c, kConnection))
+			continue;
+		if (!g_people_in.count(c))
+			return true;
+		void *p = field<int>(c, kClientState) == 3 ? sb_de<void *(__cdecl *)(void *)>(kGetClientUserData)(c) : nullptr;
+		if (!p || (field<int>(p, kPlayerState) != kAlive && field<int>(p, kPlayerState) != kDead))
+			return true;
+	}
+	return false;
+}
+
 void update_bot(Bot &b, float dt)
 {
 	int state = field<int>(b.client, kClientState);
@@ -1331,6 +1361,8 @@ void update_bot(Bot &b, float dt)
 		if (state != 3)
 			b.player = nullptr;
 	}
+	if (state == 1 && !b.entered && !(field<uint32_t>(b.client, kFlags) & kLocal) && !someone_loads())
+		field<uint32_t>(b.client, kFlags) |= kLocal; // the engine lets it in on its next update
 	if (state == 2 && field<int>(b.client, kEnterAck) != 3)
 		field<int>(b.client, kEnterAck) = 3; // the message a real client sends once it has loaded the world
 	if (state != 3 || !b.entered)
@@ -1390,7 +1422,7 @@ bool add_bot()
 	size_t slot = g_bots.size();
 	if (slot >= std::size(kNames))
 		return false;
-	reinterpret_cast<CreateClientFn>(reinterpret_cast<uint8_t *>(g_server) + kCreateClient)(mgr, nullptr, 0);
+	reinterpret_cast<CreateClientFn>(reinterpret_cast<uint8_t *>(g_server) + g_code->create_client)(mgr, nullptr, 0);
 	Bot b;
 	void *end = static_cast<uint8_t *>(mgr) + 0x2f8;
 	for (void *n = field<void *>(mgr, 0x2fc); n != end; n = field<void *>(n, 4)) {
@@ -1414,8 +1446,10 @@ bool add_bot()
 void remove_bots()
 {
 	void *mgr = sb_server_mgr();
-	for (Bot &b : g_bots)
-		reinterpret_cast<RemoveClientFn>(reinterpret_cast<uint8_t *>(g_server) + kRemoveClient)(mgr, b.client);
+	for (Bot &b : g_bots) {
+		field<uint32_t>(b.client, kFlags) &= ~kLocal; // else the server takes it for the host leaving and ends the game
+		reinterpret_cast<RemoveClientFn>(reinterpret_cast<uint8_t *>(g_server) + g_code->remove_client)(mgr, b.client);
+	}
 	if (!g_bots.empty())
 		sb_log("bots: %zu removed, %u clients", g_bots.size(), field<uint32_t>(mgr, 0x2f4));
 	g_bots.clear();
@@ -1444,14 +1478,30 @@ int __cdecl sb_is_command_on(void *client, int command)
 }
 } // namespace
 
-void sb_bots_attach(HMODULE server_dll)
+void sb_bots_attach(HMODULE server_module)
 {
 	char hex[65];
-	if (!sb_sha256_module(server_dll, hex) ||
-	    strcmp(hex, "e329a70272be94afea8771789be41f56a3295a785452e8f4611954f65353179f"))
+	if (!sb_sha256_module(server_module, hex))
 		return;
-	g_server = server_dll;
-	srand(GetTickCount());
+	for (const ServerCode &c : kServerCodes)
+		if (!strcmp(hex, c.sha256)) {
+			g_server = server_module;
+			g_code = &c;
+			srand(GetTickCount());
+			sb_log("bots: server code of %s known", c.module);
+		}
+}
+
+// The host left the game: the engine frees the clients itself.
+void sb_bots_game_over()
+{
+	if (!g_bots.empty())
+		sb_log("bots: game over, %zu forgotten", g_bots.size());
+	g_bots.clear();
+	g_wanted = 0;
+	g_remove = false;
+	if (g_server)
+		sb_nav_world_started(nullptr);
 }
 
 void sb_bots_world_started(const char *world)
@@ -1466,8 +1516,9 @@ void sb_bots_world_started(const char *world)
 		b.player = nullptr;
 		b.entered = false;
 		b.client_state = -1;
-		field<uint32_t>(b.client, kFlags) |= kLocal;
+		field<uint32_t>(b.client, kFlags) &= ~kLocal;
 	}
+	g_people_in.clear();
 	sb_nav_world_started(ok ? world : nullptr);
 	auto &slot = *reinterpret_cast<IsCommandOnFn *>(static_cast<uint8_t *>(sb_server_de()) + kIsCommandOn);
 	if (slot != sb_is_command_on) {
@@ -1478,6 +1529,7 @@ void sb_bots_world_started(const char *world)
 
 void sb_bots_entered(void *client)
 {
+	g_people_in.insert(client); // bots too, harmless
 	for (Bot &b : g_bots)
 		if (b.client == client) {
 			b.entered = true;
@@ -1493,7 +1545,7 @@ void sb_bots_update(float dt)
 		g_remove = false;
 		remove_bots();
 	}
-	if (static_cast<int>(g_bots.size()) < g_wanted && GetTickCount() - g_world_at > 2000 && !add_bot())
+	if (static_cast<int>(g_bots.size()) < g_wanted && GetTickCount() - g_world_at > 2000 && !someone_loads() && !add_bot())
 		g_wanted = 0;
 	g_time += dt;
 	if (auto nav = sb_nav(); nav != g_nav) {

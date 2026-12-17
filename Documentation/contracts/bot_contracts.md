@@ -8,7 +8,7 @@
 - **Navigation is generated per map** from the world's `.DAT`, with OpenBlood2's generator; no shipped files.
 - **Fair senses**: clear line of sight and what a player's HUD shows.
 - **Deathmatch first**; skill 1-5; settings in `%LOCALAPPDATA%\shogobot\shogobot.ini` (`bots=`, `skill=3` or `skill=1,3,5` taken in turn, `1.reaction=1.5`; a bad line voids the file); the launcher's `--bots` and `--skill` win.
-- **Dedicated server first**, then the in-game host.
+- **Both hosts**: the dedicated server and a game hosted from the game's own wizard run the same bot code.
 
 ## Decisions from M2 (2026-12-17)
 
@@ -16,7 +16,7 @@
 - **30 steps a second**: client-side physics against the world file's collision, one `0x64` each; where the server's position differs (doors, players), the server's is taken.
 - **Speed, gravity and body size come from the game** at run time.
 - **`IsCommandOn` is answered for bots** from what they do, as the engine keeps that state for connected clients only.
-- **Bot count**: `shogobot-launch.exe --bots N`. On a mech map all bots leave; on the next on-foot map they are added again.
+- **Bot count**: `shogobot-launch.exe --bots N`, 4 by default. **Bots enter each map after the people** (20 s at most), or their names are lost. On a mech map all bots leave; on the next on-foot map they are added again.
 
 ## Decisions from M3 (2026-12-17)
 

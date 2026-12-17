@@ -56,8 +56,9 @@ bool sb_world_name(char *out, size_t n);
 bool sb_world_on_foot(const char *name); // the multiplayer worlds bots support: Worlds\Multi\OF_*
 void *sb_server_mgr(); // the engine's server manager, null outside a known build
 
-// bots.cpp: bots as engine clients without a connection (server.dll, server thread only).
-void sb_bots_attach(HMODULE server_dll);
+// bots.cpp: bots as engine clients without a connection (server thread only).
+void sb_bots_attach(HMODULE server_module); // server.dll or Client.exe
+void sb_bots_game_over(); // the server shell is deleted
 void sb_bots_world_started(const char *world);
 void sb_bots_entered(void *client); // after OnClientEnterWorld
 void sb_bots_update(float dt);
