@@ -16,10 +16,14 @@ DEDICATED SERVER
   Double-click "Dedicated server.bat" and set up the server in its wizard.
 
 SETTINGS
-  shogobot.ini: number of bots, skill 1 to 5. Restart the game after a change.
+  Without a settings file: 4 bots, skill 3. To change that, copy
+  shogobot.ini.example to %LOCALAPPDATA%\shogobot\shogobot.ini and edit it
+  there (number of bots, skill 1 to 5). It stays when you update shogobot.
+  Restart the game after a change. A file in this folder is not read.
   Too hard? Start with skill = 1 or 2.
   Bots run as fast as you do, whatever "Run speed" the host sets.
-  Or on the command line:  shogobot-launch.exe --bots 6 --skill 1,3,5
+  The command line wins over the file:
+     shogobot-launch.exe --bots 6 --skill 1,3,5
 
 IF SOMETHING IS WRONG
   "game folder not found": start it with  --game "C:\path\to\Shogo",
@@ -32,7 +36,7 @@ IF SOMETHING IS WRONG
         %LOCALAPPDATA%\shogobot\shogobot.old.log  (the one before)
 
 REMOVE
-  Delete this folder and %LOCALAPPDATA%\shogobot.
+  Delete this folder and %LOCALAPPDATA%\shogobot (your settings are there).
 
 Unofficial; not connected with the makers or owners of Shogo. Contains none of
 the game's files. Licence: LICENSE.txt, NOTICE.md and the licenses folder.

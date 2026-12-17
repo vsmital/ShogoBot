@@ -8,7 +8,7 @@
 - **Bind fix**: the engine's bind to `255.255.255.255` (empty `BindIP`) becomes `INADDR_ANY`, as in kpcbot. Not shown to be needed for Shogo yet.
 - **Static CRT, C++20, MSVC x86**, CMake with Ninja.
 - **`Client.exe` is started directly** at the multiplayer wizard, with `Shogo.exe`'s command line (2026-12-17): `Shogo.exe` needs administrator rights, which we do not ask for. `--launcher` still goes through it.
-- **Package** (2026-12-17): a zip with the launcher, the DLL, `shogobot.ini`, a batch file for the dedicated server, a player's `README.txt` and the licences; no installer. It is unpacked anywhere or into the game folder. The version is the one in `CMakeLists.txt`.
+- **Package** (2026-12-17): a zip with the launcher, the DLL, `shogobot.ini.example`, a batch file for the dedicated server, a player's `README.txt` and the licences; no installer. It is unpacked anywhere or into the game folder. The version is the one in `CMakeLists.txt`.
 - **Log**: the launcher renames the last log to `shogobot.old.log` at each start.
 
 ## Open questions

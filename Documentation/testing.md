@@ -29,6 +29,8 @@ Runtime tests run the real game through `build\shogobot-launch.exe`, usually by 
 | `SHOGOBOT_MSGTRACE` | Log every client message and the values the game reads from it |
 | `SHOGOBOT_DUMP` | Log a joining client's data block and engine record (hex), movers and solid props |
 | `SHOGOBOT_MOVETRACE` | Log each step of a bot on a ladder or without progress |
+| `SHOGOBOT_FRAMES` | `Client.exe`: every 5 s the frame rate, frame times and the bots' cost (`frames:` lines) |
+| `SHOGOBOT_PORT` | Server port instead of 27888, for a test server beside a running one |
 | `SHOGOBOT_NETTRACE` | Log the engine's Winsock calls |
 | `SHOGOBOT_NOSHELL` | Do not hook `server.dll` |
 | `SHOGOBOT_GAME`, `SHOGOBOT_DLL` | Launcher: game folder and DLL path |

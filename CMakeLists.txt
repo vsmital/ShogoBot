@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(shogobot VERSION 0.1.1 LANGUAGES CXX)
+project(shogobot VERSION 0.1.2 LANGUAGES CXX)
 
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
   message(FATAL_ERROR "shogobot targets the 32-bit game: configure with the x86 MSVC toolset (tools\\build.cmd)")
@@ -37,6 +37,7 @@ add_library(shogobot SHARED
   src/dll/message.cpp
   src/dll/nav.cpp
   src/dll/shell.cpp
+  src/dll/frames.cpp
   src/dll/net.cpp)
 target_include_directories(shogobot PRIVATE src)
 target_link_libraries(shogobot PRIVATE shogonav bcrypt)

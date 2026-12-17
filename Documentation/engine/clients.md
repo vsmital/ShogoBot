@@ -21,3 +21,12 @@ Then the bot sends what a client sends ([interface.md](interface.md#client-messa
 ## `Client.exe`
 
 The built-in server is a separate compilation of the same code with the same records; the addresses are in [symbols.md](symbols.md). The host is a client with a connection and flag 2. When the host quits, the engine deletes the server shell.
+
+## Frames and updates in `Client.exe` (2026-12-17)
+
+| Fact | Evidence |
+|---|---|
+| The process may use one processor only (mask 1 of f), so any thread of ours competes with the game | observed (`SHOGOBOT_FRAMES`) |
+| `0xe6a0(frame ticks)`: the `MaxFPS` limiter, called once a frame from `0xea05`; 0 = no limit, else 10 to 200 | disassembly, run |
+| `UpdateRate` (`0x8274c`, 2 to 60) goes to the server on joining (`0x1653`); the server sends that many position updates a second, or one a frame to the host's own client | run: 19.9 a second at 20, 58 at 60, 60 hosted |
+| `0x58160` reads the server time that heads an update and spreads the move over 1/`UpdateRate` | disassembly |

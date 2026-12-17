@@ -10,7 +10,9 @@ param(
     [int]$Bots = 4,
     [string]$Skill = '3',
     [int]$Seconds = 60,
-    [int]$Shots = 0
+    [int]$Shots = 0,
+    [string]$Size = '800x600', # client window or screen
+    [int]$UpdateRate = 0 # 0: the copy's own setting
 )
 $root = Split-Path -Parent $PSScriptRoot
 $game = Join-Path $root 'out\game'
@@ -23,7 +25,8 @@ $largs = @('--game', $game, '--bots', $Bots, '--skill', $Skill,
     '+NetHost', '1', '+NetPort', '27888', '+NetService', '0', '+NetPlayerName', 'Human', '+NetMech', '0', '+NetGameType', '1',
     '+NetGameEnd', $(if ($EndMinutes) { 2 } else { 1 }), '+NetEndFrags', $EndFrags, '+NetEndTime', $EndMinutes, '+NetMaxPlayers', '16', '+NetNumLevels', $Map.Count)
 for ($i = 0; $i -lt $Map.Count; $i++) { $largs += "+NetLevel$i", "Worlds\Multi\$($Map[$i])" }
-$largs += '+HaveSettingInfo', '1', '+DontDisplaySettingsDialog', '1', '+DisableMovies', '1', '+screenwidth', '800', '+screenheight', '600', '+screendepth', '16'
+if ($UpdateRate) { $largs += '+UpdateRate', $UpdateRate }
+$largs += '+HaveSettingInfo', '1', '+DontDisplaySettingsDialog', '1', '+DisableMovies', '1', '+screenwidth', $Size.Split('x')[0], '+screenheight', $Size.Split('x')[1], '+screendepth', '16'
 $l = Start-Process -FilePath (Join-Path $root 'build\shogobot-launch.exe') -ArgumentList $largs -PassThru
 Add-Type -AssemblyName System.Drawing
 Add-Type @'

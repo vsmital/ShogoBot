@@ -1611,6 +1611,7 @@ void sb_bots_update(float dt)
 {
 	if (!g_server || !sb_server_mgr())
 		return;
+	const BotTimer timer;
 	if (g_remove) {
 		g_remove = false;
 		remove_bots();

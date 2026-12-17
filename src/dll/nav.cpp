@@ -10,6 +10,8 @@ namespace
 std::mutex g_lock;
 std::shared_ptr<const SbNav> g_ready;
 unsigned g_generation;
+HANDLE g_worker; // builds at idle priority; null once it is done or has waited too long
+DWORD g_worker_at;
 
 // Cache file for a graph key: %LOCALAPPDATA%/shogobot/nav/<key>.nav (the key covers every input).
 std::wstring cache_path(const OpenBlood2::Sha256Digest &key)
@@ -90,16 +92,35 @@ void sb_nav_world_started(const char *name, float run_scale)
 	}
 	if (!name)
 		return;
-	std::thread([name = std::string(name), generation, run_scale] {
+	std::thread worker([name = std::string(name), generation, run_scale] {
+		if (DWORD_PTR own, all; GetEnvironmentVariableW(L"SHOGOBOT_FRAMES", nullptr, 0) && GetProcessAffinityMask(GetCurrentProcess(), &own, &all))
+			sb_log("nav: the game may use processors %llx of %llx", static_cast<unsigned long long>(own), static_cast<unsigned long long>(all));
+		// The game keeps its process on one processor: it goes first, or a map starts at half the frame rate.
+		SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_IDLE);
 		auto nav = build(name, run_scale);
 		std::lock_guard<std::mutex> lock(g_lock);
 		if (generation == g_generation)
 			g_ready = nav;
-	}).detach();
+	});
+	std::lock_guard<std::mutex> lock(g_lock);
+	if (g_worker)
+		CloseHandle(g_worker);
+	g_worker = nullptr;
+	DuplicateHandle(GetCurrentProcess(), worker.native_handle(), GetCurrentProcess(), &g_worker, THREAD_SET_INFORMATION, FALSE, 0);
+	g_worker_at = GetTickCount();
+	worker.detach();
 }
 
 std::shared_ptr<const SbNav> sb_nav()
 {
 	std::lock_guard<std::mutex> lock(g_lock);
+	if (g_worker && (g_ready || GetTickCount() - g_worker_at > 20000)) {
+		if (!g_ready) { // a game that never waits would leave it no time at all
+			SetThreadPriority(g_worker, THREAD_PRIORITY_NORMAL);
+			sb_log("nav: not ready after 20 s, normal priority");
+		}
+		CloseHandle(g_worker);
+		g_worker = nullptr;
+	}
 	return g_ready;
 }

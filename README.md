@@ -10,7 +10,7 @@ shogobot injects its own DLL into the stock game at launch; it changes no game f
 
 `shogobot-launch.exe --bots 4 --skill 3` opens the game's multiplayer wizard. Choose *Host a new session* and add `OF_*` maps; the bots join once you are in. A dedicated server: `shogobot-launch.exe --dedicated --bots 4`.
 
-Settings: [shogobot.ini](package/shogobot.ini), next to the DLL.
+Settings: `%LOCALAPPDATA%\shogobot\shogobot.ini`, optional; start from [shogobot.ini.example](package/shogobot.ini.example). The launcher's `--bots` and `--skill` win over it.
 
 ## Building
 

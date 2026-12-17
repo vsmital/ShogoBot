@@ -67,26 +67,16 @@ BotSettings load()
 	    {.3f, .032f, 9.f, .05f, 4000, .85f, .85f},
 	    {.2f, .018f, 12.f, .06f, 5000, 1.f, 1.f},
 	}};
-	// Next to our DLL, else in %LOCALAPPDATA%\shogobot.
 	wchar_t path[MAX_PATH + 32] = L"";
-	FILE *f = nullptr;
-	HMODULE self = nullptr;
-	if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-	                       reinterpret_cast<LPCWSTR>(&bot_settings), &self) &&
-	    GetModuleFileNameW(self, path, MAX_PATH) < MAX_PATH)
-		if (wchar_t *slash = wcsrchr(path, L'\\')) {
-			wcscpy_s(slash + 1, path + std::size(path) - slash - 1, L"shogobot.ini");
-			f = _wfsopen(path, L"r", _SH_DENYNO);
-		}
-	if (!f) {
-		const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", path, MAX_PATH);
-		if (!n || n >= MAX_PATH)
-			return s;
-		wcscat_s(path, L"\\shogobot\\shogobot.ini");
-		f = _wfsopen(path, L"r", _SH_DENYNO);
-	}
-	if (!f)
+	const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", path, MAX_PATH);
+	if (!n || n >= MAX_PATH)
 		return s;
+	wcscat_s(path, L"\\shogobot\\shogobot.ini");
+	FILE *f = _wfsopen(path, L"r", _SH_DENYNO);
+	if (!f) {
+		sb_log("bots: no settings file %s, built-in settings", sb_utf8(path).c_str());
+		return s;
+	}
 	BotSettings out = s;
 	char line[256], key[64], value[64];
 	int number = 0;
@@ -122,6 +112,10 @@ const BotSettings &bot_settings()
 			else if (n)
 				sb_log("bots: %s not understood", name);
 		}
+		std::string levels;
+		for (unsigned l : t.skill)
+			levels += (levels.empty() ? "" : ",") + std::to_string(l);
+		sb_log("bots: %u bots, skill %s", static_cast<unsigned>(t.bots), levels.c_str());
 		return t;
 	}();
 	return s;

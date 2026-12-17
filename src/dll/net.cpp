@@ -51,6 +51,17 @@ int WINAPI sb_bind(SOCKET s, const sockaddr *a, int n)
 		a = reinterpret_cast<const sockaddr *>(&fixed);
 		sb_log("net: bind to 255.255.255.255 (empty BindIP) changed to 0.0.0.0");
 	}
+	static const int test_port = [] { // SHOGOBOT_PORT: a test server beside a running one
+		char v[8];
+		return GetEnvironmentVariableA("SHOGOBOT_PORT", v, sizeof v) - 1u < sizeof v - 1 ? atoi(v) : 0;
+	}();
+	sockaddr_in moved;
+	if (test_port && a && n >= (int)sizeof moved && a->sa_family == AF_INET) {
+		moved = *reinterpret_cast<const sockaddr_in *>(a);
+		if (moved.sin_port == _byteswap_ushort(27888))
+			moved.sin_port = _byteswap_ushort(static_cast<u_short>(test_port));
+		a = reinterpret_cast<const sockaddr *>(&moved);
+	}
 	int r = g_bind(s, a, n);
 	if (!g_trace && !r)
 		return r;

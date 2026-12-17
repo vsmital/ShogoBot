@@ -7,7 +7,7 @@
 - **Bots talk like clients**: every action is the message a real client sends, read by the game's own `OnMessage`. We never write object fields to fake game state.
 - **Navigation is generated per map** from the world's `.DAT`, with OpenBlood2's generator; no shipped files.
 - **Fair senses**: clear line of sight and what a player's HUD shows.
-- **Deathmatch only**: the game has no other multiplayer mode ([gametypes.md](../engine/gametypes.md)); skill 1-5; settings in `shogobot.ini` next to the DLL, else in `%LOCALAPPDATA%\shogobot` (`bots=`, `skill=3` or `skill=1,3,5` taken in turn, `1.reaction=1.5`; a bad line voids the file); the launcher's `--bots` and `--skill` win.
+- **Deathmatch only**: the game has no other multiplayer mode ([gametypes.md](../engine/gametypes.md)); skill 1-5; settings as in kpcbot and OpenBlood2: built-in values, then the optional `%LOCALAPPDATA%\shogobot\shogobot.ini`, then the launcher's switches; no file in the program folder is read (`bots=`, `skill=3` or `skill=1,3,5` taken in turn, `1.reaction=1.5`; a bad line voids the file); the launcher's `--bots` and `--skill` win.
 - **Both hosts**: the dedicated server and a game hosted from the game's own wizard run the same bot code.
 
 ## Decisions from M2 (2026-12-17)
@@ -21,7 +21,7 @@
 ## Decisions from M3 (2026-12-17)
 
 - **One physics** (`move_body` in `src/nav/shogonav.cpp`) moves the bots and checks jump links offline.
-- **Graph**: built from the world file once, cached in `%LOCALAPPDATA%\shogobot\nav`; delete the folder to rebuild. Lift, ladder, hop and swim-out links are added at each map load.
+- **Graph**: built from the world file once, cached in `%LOCALAPPDATA%\shogobot\nav`; delete the folder to rebuild. Made by a thread at idle priority, as the game runs on one processor; at normal priority if it is not done in 20 s. Lift, ladder, hop and swim-out links are added at each map load.
 - **Live obstacles**: doors that need a switch, solid props and whole breakable brushes close links while they are there. Bots now and then go and touch a closed door's switch.
 - **One rider per small lift, one climber per ladder**: two players block each other.
 - **Damaging liquid is never entered; a bot in other liquid leaves it after 12 s.**

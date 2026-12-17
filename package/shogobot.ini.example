@@ -1,4 +1,5 @@
-# shogobot settings. Read at each start, from this folder or else from %LOCALAPPDATA%\shogobot.
+# shogobot settings, an example. To use it, copy it to %LOCALAPPDATA%\shogobot\shogobot.ini
+# (without .example); a file in this folder is not read. Read at each start of the game.
 # A line shogobot does not understand makes it ignore the whole file (see the log, README.txt).
 
 # Number of bots, 0 to 15.

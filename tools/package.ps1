@@ -10,13 +10,13 @@ $release = Join-Path $root 'out\release'
 $stage = Join-Path $release "shogobot-$version"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force (Join-Path $stage 'licenses') | Out-Null
-foreach ($f in 'build\shogobot-launch.exe', 'build\shogobot.dll', 'package\shogobot.ini', 'package\Dedicated server.bat', 'NOTICE.md') {
+foreach ($f in 'build\shogobot-launch.exe', 'build\shogobot.dll', 'package\shogobot.ini.example', 'package\Dedicated server.bat', 'NOTICE.md') {
     Copy-Item (Join-Path $root $f) $stage
 }
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'LICENSE.txt')
 Copy-Item (Join-Path $root 'licenses\*') (Join-Path $stage 'licenses')
 # Notepad on older Windows needs CRLF.
-foreach ($f in 'README.txt', 'shogobot.ini') {
+foreach ($f in 'README.txt', 'shogobot.ini.example') {
     $text = (Get-Content (Join-Path $root "package\$f") -Raw).Replace('@VERSION@', $version) -replace "`r?`n", "`r`n"
     [IO.File]::WriteAllText((Join-Path $stage $f), $text)
 }

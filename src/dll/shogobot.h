@@ -65,3 +65,10 @@ void sb_bots_game_over(); // the server shell is deleted
 void sb_bots_world_started(const char *world);
 void sb_bots_entered(void *client); // after OnClientEnterWorld
 void sb_bots_update(float dt);
+
+void sb_frames_attach(HMODULE client); // test only
+struct BotTimer { // adds its lifetime to the bots' cost in the frame log
+	double start;
+	BotTimer();
+	~BotTimer();
+};
