@@ -16,6 +16,16 @@ One bot of each level on NIGHT, 310 s (`m4skill`):
 
 Six bots of level 3 on NIGHT (`match3`, 310 s, before the last TOW and spawn fixes): 17 to 29 frags each, 36 to 46 items each. Levels 1 and 5 mixed on QUAKER (`match15`, same build): 1 to 4 frags against 47 to 67.
 
+kpcbot and OpenBlood2 once measured the fire cone against the true target, so aim error delayed shots instead of causing misses. Shogo's bots measure it against the intended aim (`aim()` in `bots.cpp`). Checked with level 3's values for every bot and only `aim_error` by level, two bots a level, 200 s a map (`aim-*`), shots that hurt at once:
+
+| Level | NIGHT | QUAKER |
+|---|---|---|
+| 1 | 26% of 496 | 20% of 627 |
+| 2 | 35% of 480 | 25% of 643 |
+| 3 | 58% of 428 | 58% of 522 |
+| 4 | 68% of 423 | 70% of 504 |
+| 5 | 77% of 440 | 73% of 484 |
+
 ## All maps, final build
 
 8 bots of level 3, 10 frags a map (`m4fin1`, `m4fin2`, 540 s each): all 12 maps, no crash, **no bot stuck for 15 s**, no link given up, 8 rescues by teleport (COMM2 3, QUAKER 2, IKARI, NIGHT, RESEARCH 1 each).
