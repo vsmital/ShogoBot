@@ -20,7 +20,7 @@ Sister projects with the same working method: `D:\KissPsychoBot` (kpcbot, same e
 
 | Path | What |
 |---|---|
-| `tools/` | Analysis tools for 32-bit images (`vendor`, `peinfo`, `strings`, `xref`, `disasm`, `rtti`, `rez`, `ghidra`, `check-docs`, all `.py`; `pe.py` is the shared reader), `build.cmd`, `run-dedicated.ps1`, `run-pair.ps1` |
+| `tools/` | Analysis tools for 32-bit images (`vendor`, `peinfo`, `strings`, `xref`, `disasm`, `rtti`, `rez`, `ghidra`, `check-docs`, all `.py`; `pe.py` is the shared reader), `build.cmd`, `run-dedicated.ps1`, `run-pair.ps1`, `run-roam.ps1` |
 | `vendor/` | Per-build snapshot (gitignored): `bin/`, `rez/`, `analysis/*.tsv`, `ghidra/` |
 | `out/` | Run outputs (gitignored): `out/runs/<time>-<scenario>/` |
 | `Documentation/` | `engine/` reverse-engineered facts, `contracts/` decisions, `implementation/reports/` dated results |
@@ -42,6 +42,7 @@ python tools/check-docs.py
 ```powershell
 tools\build.cmd
 powershell -File tools\run-dedicated.ps1 -Name smoke -Map OF_NIGHT -Seconds 25 -Bots 4
+& tools\run-roam.ps1 -Seconds 110 -Maps NIGHT,SEC1        # walking only, one summary line per map
 powershell -File tools\run-pair.ps1 -Name see -Bots 4 -Seconds 40 -Shots 5   # plus a real client, from out\game
 ```
 

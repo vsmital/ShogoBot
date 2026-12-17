@@ -697,7 +697,8 @@ namespace OpenBlood2
         }
         for (const auto& link : links)
             if (link.from >= nodes_.size() || link.to >= nodes_.size() || link.from == link.to ||
-                (link.kind != NavigationLink::Lift && link.kind != NavigationLink::Ladder) ||
+                (link.kind != NavigationLink::Lift && link.kind != NavigationLink::Ladder &&
+                 link.kind != NavigationLink::Jump) ||
                 !std::isfinite(link.cost) ||
                 link.cost < horizontal(nodes_[link.from].position, nodes_[link.to].position) || link.cost > 1e9f)
             {

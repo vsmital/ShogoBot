@@ -17,7 +17,7 @@ add_library(shogonav STATIC
   src/nav/collision.cpp
   src/nav/navigation.cpp
   src/nav/sha256.cpp
-  src/nav/shogoworld.cpp)
+  src/nav/shogoworld.cpp src/nav/shogonav.cpp)
 target_include_directories(shogonav PUBLIC src)
 target_link_libraries(shogonav PUBLIC shell32)
 

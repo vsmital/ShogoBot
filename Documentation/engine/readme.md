@@ -10,3 +10,5 @@ Shogo 2.2, LithTech 1. `confirmed` = seen in a run or used by working code; `can
 | Engine clients and how a bot joins | [clients.md](clients.md) |
 | Dedicated server and its config | [dedicated.md](dedicated.md) |
 | World files and the on-foot maps | [world.md](world.md) |
+| Player movement, liquids, ladders, fall damage | [movement.md](movement.md) |
+| Doors, lifts, triggers | [movers.md](movers.md) |

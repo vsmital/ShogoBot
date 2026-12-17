@@ -2,6 +2,8 @@
 
 `.DAT` version 56, as Blood 2; read by `src/nav/shogoworld.cpp` from a folder or the REZ files.
 
+A brush's points are already world coordinates. The vector after them is the brush's centre, which is also its live object's position; the stored box is shifted by it. Checked against live objects on 4 maps.
+
 ## Multiplayer maps
 
 - On foot (`OF_`), supported: COMM2, IKARI, LOST_CAT, MADSKILLZ, MIDNIGHT, NIGHT, NIZCORPSES, QUAKER, RESEARCH, SEC1, THERMAL, UNDERGROUND.

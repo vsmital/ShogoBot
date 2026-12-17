@@ -1,6 +1,7 @@
 #include "dll/nav.h"
 #include "dll/shogobot.h"
 
+#include <fstream>
 #include <mutex>
 #include <thread>
 
@@ -9,6 +10,20 @@ namespace
 std::mutex g_lock;
 std::shared_ptr<const SbNav> g_ready;
 unsigned g_generation;
+
+// Cache file for a graph key: %LOCALAPPDATA%/shogobot/nav/<key>.nav (the key covers every input).
+std::wstring cache_path(const OpenBlood2::Sha256Digest &key)
+{
+	wchar_t dir[MAX_PATH];
+	if (!GetEnvironmentVariableW(L"LOCALAPPDATA", dir, MAX_PATH))
+		return {};
+	std::wstring path = std::wstring(dir) + L"\\shogobot";
+	CreateDirectoryW(path.c_str(), nullptr);
+	path += L"\\nav";
+	CreateDirectoryW(path.c_str(), nullptr);
+	auto text = OpenBlood2::digest_text(key);
+	return path + L"\\" + std::wstring(text.begin(), text.end()) + L".nav";
+}
 
 std::shared_ptr<SbNav> build(const std::string &name)
 {
@@ -23,11 +38,43 @@ std::shared_ptr<SbNav> build(const std::string &name)
 		sb_log("nav: %s not found in the game's resources", name.c_str());
 		return nullptr;
 	}
-	if (!shogo::read_world(bytes, nav->data, error) || !nav->collision.build(nav->data.main.model, error)) {
+	if (!shogo::read_world(bytes, nav->world, error) || !shogo::build_collision(*nav, error)) {
 		sb_log("nav: %s: %s", name.c_str(), error.c_str());
 		return nullptr;
 	}
-	sb_log("nav: %s ready, %zu triangles", name.c_str(), nav->collision.triangles());
+	const ULONGLONG start = GetTickCount64();
+	const auto agent = shogo::on_foot_agent();
+	const auto key = OpenBlood2::navigation_key(nav->graph_collision, agent).finish();
+	const auto path = cache_path(key);
+	bool cached = false;
+	if (std::ifstream in(path, std::ios::binary); in) {
+		std::vector<uint8_t> image((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+		cached = nav->graph.deserialize(image, key, nav->graph_collision.revision(), error);
+		if (!cached)
+			sb_log("nav: %s cache refused: %s", name.c_str(), error.c_str());
+	}
+	if (!cached) {
+		if (!nav->graph.build(nav->graph_collision, agent, error)) {
+			sb_log("nav: %s graph: %s", name.c_str(), error.c_str());
+			return nullptr;
+		}
+		const auto image = nav->graph.serialize(key);
+		const auto tmp = path + L"." + std::to_wstring(GetCurrentProcessId());
+		std::ofstream(tmp, std::ios::binary | std::ios::trunc)
+		    .write(reinterpret_cast<const char *>(image.data()), static_cast<std::streamsize>(image.size()));
+		if (!MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING))
+			DeleteFileW(tmp.c_str());
+	}
+	const ULONGLONG linked = GetTickCount64();
+	if (!shogo::link_movers(*nav, error)) {
+		sb_log("nav: %s links: %s", name.c_str(), error.c_str());
+		return nullptr;
+	}
+	sb_log("nav: %s ready%s: %zu nodes, %zu edges, %zu lift links, %zu ladder links, %zu hops, %zu doors, %zu breakables, "
+	       "graph %.2f s, links %.2f s",
+	       name.c_str(), cached ? " (cached graph)" : "", nav->graph.nodes().size(), nav->graph.edges().size(), nav->rides.size(),
+	       nav->climbs.size(), nav->hops, nav->doors.size(), nav->breakables.size(), (linked - start) / 1000.0,
+	       (GetTickCount64() - linked) / 1000.0);
 	return nav;
 }
 } // namespace

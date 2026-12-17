@@ -14,9 +14,18 @@
 
 - **Messages through ServerDE, not a fake engine reader**: the game reads messages only by ServerDE's virtual functions, so our copy of that table serves bot messages and the trace without knowing the engine's reader layout.
 - **30 steps a second**: client-side physics against the world file's collision, one `0x64` each; where the server's position differs (doors, players), the server's is taken.
-- **Speed, gravity and body size come from the game** at run time. Step height (23) is still kpcbot's.
+- **Speed, gravity and body size come from the game** at run time.
 - **`IsCommandOn` is answered for bots** from what they do, as the engine keeps that state for connected clients only.
 - **Bot count**: `shogobot-launch.exe --bots N`. On a mech map all bots leave; on the next on-foot map they are added again.
+
+## Decisions from M3 (2026-12-17)
+
+- **One physics** (`move_body` in `src/nav/shogonav.cpp`) moves the bots and checks jump links offline.
+- **Graph**: built from the world file once, cached in `%LOCALAPPDATA%\shogobot\nav`; delete the folder to rebuild. Lift, ladder, hop and swim-out links are added at each map load.
+- **Live obstacles**: doors that need a switch, solid props and whole breakable brushes close links while they are there. Bots now and then go and touch a closed door's switch.
+- **One rider per small lift, one climber per ladder**: two players block each other.
+- **Damaging liquid is never entered; a bot in other liquid leaves it after 12 s.**
+- **Rescue teleport**: a bot wedged in the world for 1.5 s is moved to the nearest node (log: `WEDGED`). This is the one place where a bot does what a player cannot; a node that wedges twice is closed.
 
 ## Open questions
 

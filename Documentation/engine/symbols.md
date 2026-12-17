@@ -48,7 +48,7 @@ The shell's callback handlers are in [interface.md](interface.md).
 | Game's server shell | +0x1b0 | clients, array of 0x80 | candidate |
 | | +0x3b0 | multiplayer game info, 0 in single player | candidate |
 | `CPlayerObj` | +0x8 | engine object | confirmed |
-| | +0xa8 / +0xac / +0xb4 | walk 175, run 500, jump 550 (on foot) | run confirmed, rest candidate |
+| | +0xa8 / +0xac / +0xb0 / +0xb4 | swim 175, run 500, walk 250, jump 550 (on foot) | run confirmed, rest candidate |
 | | +0x130 / +0x13c | current weapon slot (-1 none) / weapons, 23 pointers | confirmed |
 | | +0x1dc / +0x1e4 | health / armour | health confirmed |
 | | +0x370 | speed scale (the server's `RunSpeed`, 1.3) | confirmed |

@@ -2,6 +2,7 @@
 #pragma once
 #include "nav/world.h"
 #include <cstdint>
+#include <map>
 #include <span>
 #include <string>
 #include <vector>
@@ -11,15 +12,33 @@ namespace shogo
 struct WorldBsp
 {
     OpenBlood2::WorldModel model;       // Polygons use only their base ring (the collision ring).
-    DVector min, max;
+    DVector min, max;                   // As stored: the world-space box shifted by `center`.
+    DVector center;                     // World-space centre of the points; the object's position in the game.
 };
 struct WorldObject
 {
     std::string class_name, name;
     DVector pos;
     bool has_pos = false;
-    bool solid = false; // bool property "solid" (CModel, CModelDeco)
-    float scale = 1;    // float property "scale"
+    std::map<std::string, float> numbers; // Real, integer flag (stored as a float) and bool properties.
+    std::map<std::string, DVector> vectors;
+    std::map<std::string, std::string> strings;
+
+    float number(const char *key, float missing = 0) const
+    {
+        auto it = numbers.find(key);
+        return it == numbers.end() ? missing : it->second;
+    }
+    DVector vector(const char *key) const
+    {
+        auto it = vectors.find(key);
+        return it == vectors.end() ? DVector{} : it->second;
+    }
+    std::string string(const std::string &key) const
+    {
+        auto it = strings.find(key);
+        return it == strings.end() ? std::string() : it->second;
+    }
 };
 struct World
 {

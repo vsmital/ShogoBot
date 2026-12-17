@@ -129,7 +129,7 @@ namespace OpenBlood2
         // Edges listed in `blocked` (indices into edges()) are skipped.
         bool route(std::uint32_t from, std::uint32_t to, std::vector<std::uint32_t>& path,
                    const std::unordered_set<std::uint32_t>* blocked = nullptr) const;
-        // Appends runtime links (Lift or Ladder, at most 1024) to a built or loaded graph:
+        // Appends runtime links (Lift, Ladder or (shogobot) Jump, at most 1024) to a built or loaded graph:
         // edges are regrouped by source node, so edge indices change, and weak
         // components are recomputed. All or nothing. A graph with added links is
         // not serialized (its cache image is the generated graph).

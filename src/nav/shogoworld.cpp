@@ -78,7 +78,7 @@ bool read_bsp(Reader &r, std::size_t end, WorldBsp &out, std::string &error)
     r.u32();
     out.min = r.vec();
     out.max = r.vec();
-    r.vec(); // translation
+    out.center = r.vec();
     r.skip(r.u32()); // texture name block
     r.u32();         // texture count
     std::vector<std::pair<std::uint8_t, std::uint8_t>> sizes(polygons);
@@ -188,18 +188,22 @@ bool read_world(std::span<const std::uint8_t> bytes, World &world, std::string &
             r.u32();
             auto n = r.u16();
             const auto at = r.p;
-            if (type == 0 && name == "Name")
-                o.name = r.str();
-            else if (type == 1 && name == "Pos" && n == 12) {
-                o.pos = r.vec();
-                o.has_pos = true;
-            } else if (type == 5 && name == "solid" && n >= 1)
-                o.solid = r.u8() != 0;
-            else if (type == 3 && name == "scale" && n == 4) {
-                float f = r.f32();
-                if (f > 0 && f < 100)
-                    o.scale = f;
-            }
+            if (type == 0) {
+                auto v = r.str();
+                if (name == "Name")
+                    o.name = v;
+                o.strings[name] = std::move(v);
+            } else if (type == 1 && n == 12) {
+                auto v = r.vec();
+                if (name == "Pos") {
+                    o.pos = v;
+                    o.has_pos = true;
+                }
+                o.vectors[name] = v;
+            } else if (type == 5 && n >= 1)
+                o.numbers[name] = r.u8();
+            else if (n == 4)
+                o.numbers[name] = r.f32();
             r.p = at;
             r.skip(n);
         }
