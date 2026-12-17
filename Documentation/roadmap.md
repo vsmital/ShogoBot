@@ -6,7 +6,7 @@ On-foot multiplayer maps only. Only the user accepts a milestone. A lot is done 
 |---|---|---|
 | M0 | Reconnaissance, repository, tools, docs | Done, awaiting acceptance ([report](implementation/reports/m0_m1_start.md)) |
 | M1 | Loader: launcher, injection, build check, shell hook, log | Dedicated server done; in-game host and unknown-build refusal not run ([report](implementation/reports/m0_m1_start.md)) |
-| M2 | Puppet bot: a real player driven by our code, seen by other clients | Spike passed (joins, leaves); lots below open |
+| M2 | Puppet bot: a real player driven by our code, seen by other clients | Done, awaiting acceptance ([report](implementation/reports/m2_puppet.md)); a human fragging a bot not seen yet |
 | M3 | Navigation on the 12 maps | Graph builds offline for all 12, with provisional body values |
 | M4 | Deathmatch brain: sight, aim, fire, weapons, items, respawn, skill | Open |
 | M5 | Team modes, if the game has any on foot | Open |
@@ -32,7 +32,7 @@ On-foot multiplayer maps only. Only the user accepts a milestone. A lot is done 
 
 | Lot | Scope | Check |
 |---|---|---|
-| N1 | Shogo's own body size, speeds, jump and step height | `confirmed` values replace kpcbot's in `src/nav` users |
+| N1 | Build the graphs with Shogo's body, speeds and gravity (known, [symbols.md](engine/symbols.md)); find the step height | No kpcbot value left in `src/nav` users |
 | N2 | Doors, lifts, ladders, destructible doors; water and corrosive fluid | All start points of each map in one component |
 | N3 | Route following, unstuck, roaming; graph cache | 4 bots, each map 5 minutes, no bot stuck over 10 s |
 

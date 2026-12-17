@@ -47,3 +47,17 @@ The shell's callback handlers are in [interface.md](interface.md).
 | | +0x2bc / +0x2c0 | name / connection (null for a bot; every read is checked) | name candidate, connection confirmed |
 | Game's server shell | +0x1b0 | clients, array of 0x80 | candidate |
 | | +0x3b0 | multiplayer game info, 0 in single player | candidate |
+| `CPlayerObj` | +0x8 | engine object | confirmed |
+| | +0xa8 / +0xac / +0xb4 | walk 175, run 500, jump 550 (on foot) | run confirmed, rest candidate |
+| | +0x130 / +0x13c | current weapon slot (-1 none) / weapons, 23 pointers | confirmed |
+| | +0x1dc / +0x1e4 | health / armour | health confirmed |
+| | +0x370 | speed scale (the server's `RunSpeed`, 1.3) | confirmed |
+| | +0x3c0 | position tolerance, 450 | confirmed |
+| | +0x404 | position stamp (byte) | confirmed |
+| | +0x418 | state: 1 alive, 2 dead | confirmed |
+| | +0x420 / +0x430 | view rotation / chase view | candidate |
+| | +0x4f8 / +0x508 | client / name (32) | candidate |
+| | +0x52c | frags | confirmed |
+| Weapon | +0x6c / +0x90 | owned (byte) / weapon id | confirmed |
+
+On-foot body: half size 22 x 45.1 x 22 (`GetObjectDims`; a new object has none before its first update), eye about 31.7 above the position, gravity 2000. Spawned weapon slots: 0, 9-13, 22; 13 = pistols (Colt 45), 14 = shotgun, 9 = a baton.

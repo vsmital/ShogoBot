@@ -1,4 +1,4 @@
-// shogobot.dll: injected suspended into Shogo.exe, client.exe or ShogoSrv.exe (loader contract).
+// shogobot.dll: injected suspended into Shogo.exe, Client.exe or ShogoSrv.exe (loader contract).
 #include "dll/shogobot.h"
 
 #include <string.h>

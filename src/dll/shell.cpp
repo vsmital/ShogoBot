@@ -13,12 +13,14 @@ using DeleteShellFn = void(__cdecl *)(void *shell);
 using GetShellFunctionsFn = void(__cdecl *)(CreateShellFn *create, DeleteShellFn *destroy);
 using UpdateFn = void(__cdecl *)(void *shell, float dt);
 using PostStartWorldFn = void(__cdecl *)(void *shell);
+using MessageFn = void(__cdecl *)(void *shell, void *client, uint8_t id, void *reader);
 using ClientEnterWorldFn = void *(__cdecl *)(void *shell, void *client, void *data, uint32_t len);
 
 // Callback table at shell+0x04; entry offsets from the shell base (Blood 2 SDK servershell_de.h, version 3; call sites in interface.md).
 constexpr int kTable = 0x04;
 constexpr int kClientEnterWorld = 0x10;
 constexpr int kPostStartWorld = 0x1c;
+constexpr int kMessage = 0x20;
 constexpr int kUpdate = 0x30;
 
 ObjectDLLSetupFn g_setup;
@@ -26,6 +28,7 @@ GetShellFunctionsFn g_get_functions;
 CreateShellFn g_create;
 DeleteShellFn g_delete;
 UpdateFn g_update;
+MessageFn g_message;
 PostStartWorldFn g_post_start;
 ClientEnterWorldFn g_enter;
 void *g_shell;
@@ -58,7 +61,7 @@ void __cdecl sb_update(void *shell, float dt)
 		g_ticks_window = 0;
 		g_dt_sum = 0;
 	}
-	sb_bots_update();
+	sb_bots_update(dt);
 	g_update(shell, dt);
 }
 
@@ -76,6 +79,7 @@ void __cdecl sb_post_start_world(void *shell)
 void *__cdecl sb_client_enter_world(void *shell, void *client, void *data, uint32_t len)
 {
 	void *obj = g_enter(shell, client, data, len);
+	sb_bots_entered(client);
 	sb_log("shell OnClientEnterWorld: client %p, data %p len %u -> object %p", client, data, len, obj);
 	if (GetEnvironmentVariableW(L"SHOGOBOT_DUMP", nullptr, 0)) {  // test only
 		if (data)
@@ -83,6 +87,13 @@ void *__cdecl sb_client_enter_world(void *shell, void *client, void *data, uint3
 		sb_log_hex("client record", client, 0x300);
 	}
 	return obj;
+}
+
+void __cdecl sb_message(void *shell, void *client, uint8_t id, void *reader)
+{
+	sb_msg_trace_begin();
+	g_message(shell, client, id, reader);
+	sb_msg_trace_end(client, id);
 }
 
 void *__cdecl sb_create_shell(void *server_de)
@@ -96,6 +107,9 @@ void *__cdecl sb_create_shell(void *server_de)
 	g_update = static_cast<UpdateFn>(*entry(shell, kUpdate));
 	g_post_start = static_cast<PostStartWorldFn>(*entry(shell, kPostStartWorld));
 	g_enter = static_cast<ClientEnterWorldFn>(*entry(shell, kClientEnterWorld));
+	g_message = static_cast<MessageFn>(*entry(shell, kMessage));
+	*entry(shell, kMessage) = reinterpret_cast<void *>(sb_message);
+	sb_msg_attach(server_de);
 	*entry(shell, kUpdate) = reinterpret_cast<void *>(sb_update);
 	*entry(shell, kPostStartWorld) = reinterpret_cast<void *>(sb_post_start_world);
 	*entry(shell, kClientEnterWorld) = reinterpret_cast<void *>(sb_client_enter_world);
@@ -156,6 +170,12 @@ FARPROC sb_wrap_export(HMODULE module, const char *name, FARPROC original)
 void sb_shell_status(char *out, size_t n)
 {
 	_snprintf_s(out, n, _TRUNCATE, "shell %p, %u updates, ServerDE %p", g_shell, g_ticks, g_server_de);
+}
+
+void sb_shell_message(void *client, uint8_t id, void *reader)
+{
+	if (g_shell)
+		g_message(g_shell, client, id, reader);
 }
 
 void *sb_shell()

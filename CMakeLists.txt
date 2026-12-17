@@ -32,10 +32,12 @@ add_library(shogobot SHARED
   src/dll/build.cpp
   src/dll/world.cpp
   src/dll/bots.cpp
+  src/dll/message.cpp
+  src/dll/nav.cpp
   src/dll/shell.cpp
   src/dll/net.cpp)
 target_include_directories(shogobot PRIVATE src)
-target_link_libraries(shogobot PRIVATE bcrypt)
+target_link_libraries(shogobot PRIVATE shogonav bcrypt)
 
 add_executable(shogobot-launch src/launcher/launch.cpp src/common/inject.cpp)
 target_include_directories(shogobot-launch PRIVATE src)

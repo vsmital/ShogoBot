@@ -10,7 +10,9 @@ The client record and its admission states are the same as in KISS Psycho Circus
 4. Set +0x2b4 to 3, the acknowledgement a real client sends once it has loaded the world; state becomes 3. Clear the local flag.
 5. `RemoveClient(manager, client)` takes it out again; the server keeps running.
 
-The player object exists from step 3, but the game's multiplayer init message (candidate `0x74`) has not been sent, so the bot has no name and has not been shown to spawn.
+Then the bot sends what a client sends ([interface.md](interface.md#client-messages)): `0x74` with its name spawns it.
+
+**World change**: the clients stay and re-enter. The old player objects are freed, and the client's state and user data may still be the old ones for a moment, so a bot sends nothing until `OnClientEnterWorld` has run for it in the new world.
 
 ## `Client.exe`
 
