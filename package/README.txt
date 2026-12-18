@@ -1,4 +1,4 @@
-shogobot @VERSION@ - multiplayer bots for Shogo: Mobile Armor Division
+ShogoBot @VERSION@ - multiplayer bots for Shogo: Mobile Armor Division
 ==================================================================
 
 You need the game, version 2.2 (made and tested with the GOG release).
@@ -24,6 +24,24 @@ SETTINGS
   Bots run as fast as you do, whatever "Run speed" the host sets.
   The command line wins over the file:
      shogobot-launch.exe --bots 6 --skill 1,3,5
+
+SKILL LEVELS (default values; change one with e.g. 3.reaction = 0.8)
+                  1      2      3      4      5
+  reaction       1.8    1.15   0.5    0.3    0.2    s before the first shot
+  aim_error      0.3    0.17   0.065  0.032  0.018  rad it misses by (0.3 = 17 deg)
+  turn_rate      2      3.2    6      9      12     rad/s it turns
+  fire_cone      0.015  0.025  0.035  0.05   0.06   rad off target it still fires
+  vision         1200   1800   3000   4000   5000   units it sees
+  awareness      0.15   0.3    0.65   0.85   1      how much it wants items
+  agility        0.1    0.3    0.65   0.85   1      how often it dodges
+  Shots that hit, measured: 31% at 1, 29% at 2, 66% at 3 and 4, 78% at 5.
+  More in README.md on https://github.com/vsmital/ShogoBot
+
+TIPS (change these with the game closed; files in the game folder)
+  Weapons on the mouse wheel: add to autoexec.cfg, next to the "##mouse" lines
+    rangebind "##mouse" "##z-axis" 0.010000 1000.000000 "PrevWeapon" -1000.000000 -0.010000 "NextWeapon"
+  View lags behind the mouse (dgVoodoo, 60 Hz screen): FPSLimit = 59 in
+    dgVoodoo.conf; for smoother aiming "inputrate" "1" in autoexec.cfg.
 
 IF SOMETHING IS WRONG
   "game folder not found": start it with  --game "C:\path\to\Shogo",
